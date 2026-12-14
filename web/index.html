@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Mi Launcher</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="art" aria-hidden="true"></div>
+<div class="shade" aria-hidden="true"></div>
+
+<header class="nav">
+  <div class="brand"><img src="logo.png" alt=""><span>Mi Launcher</span><em class="ver">v1.1</em></div>
+  <button class="upd" id="upd" hidden><svg viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg><span id="upd-text">Update</span></button>
+  <nav>
+    <button class="link" data-cmd="details"><svg viewBox="0 0 24 24"><path d="M3 3v18h18"/><path d="m7 15 4-4 3 3 5-6"/></svg>Session</button>
+    <button class="link" data-cmd="playtime"><svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2M9 2h6"/></svg>Playtime</button>
+    <button class="link" data-cmd="data"><svg viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></svg>Data</button>
+    <button class="link" data-cmd="logs"><svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/></svg>Logs</button>
+    <button class="link icon" data-cmd="settings" aria-label="Settings" title="Settings"><svg viewBox="0 0 24 24"><path d="M12.2 2h-.4a2 2 0 0 0-2 2v.2a2 2 0 0 1-1 1.7l-.4.3a2 2 0 0 1-2 0l-.2-.1a2 2 0 0 0-2.7.7l-.2.4a2 2 0 0 0 .7 2.7l.2.1a2 2 0 0 1 1 1.7v.5a2 2 0 0 1-1 1.7l-.2.1a2 2 0 0 0-.7 2.7l.2.4a2 2 0 0 0 2.7.7l.2-.1a2 2 0 0 1 2 0l.4.3a2 2 0 0 1 1 1.7v.2a2 2 0 0 0 2 2h.4a2 2 0 0 0 2-2v-.2a2 2 0 0 1 1-1.7l.4-.3a2 2 0 0 1 2 0l.2.1a2 2 0 0 0 2.7-.7l.2-.4a2 2 0 0 0-.7-2.7l-.2-.1a2 2 0 0 1-1-1.7v-.5a2 2 0 0 1 1-1.7l.2-.1a2 2 0 0 0 .7-2.7l-.2-.4a2 2 0 0 0-2.7-.7l-.2.1a2 2 0 0 1-2 0l-.4-.3a2 2 0 0 1-1-1.7V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg></button>
+  </nav>
+</header>
+
+<main>
+  <!-- left: status and play -->
+  <section class="hero">
+    <h1 id="headline">Mi Launcher</h1>
+    <p class="lead"><span id="dot" class="dot ok"></span><span id="lead">1080p · 60 fps · Series S</span></p>
+    <div class="cta">
+      <button id="play" class="btn-primary">
+        <svg class="play-ico" viewBox="0 0 24 24"><path d="M7 4.5v15l12.5-7.5z"/></svg>
+        <span id="playtext">Play</span>
+      </button>
+      <button id="opts" class="btn-opts" title="Launch options"><svg viewBox="0 0 24 24"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/></svg></button>
+      <p class="timer" id="timer" hidden>Playing for <span id="clock">00:00</span></p>
+    </div>
+    <p class="status-line"><span class="chip"><svg viewBox="0 0 24 24"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.7-.9l-.8-1.2A2 2 0 0 0 7.9 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg><b id="game" title="">No game folder selected</b><button class="change" id="pickgame">Change</button></span><span class="chip"><svg viewBox="0 0 24 24"><path d="M12 2v4M12 18v4M4.9 4.9l2.8 2.8M16.3 16.3l2.8 2.8M2 12h4M18 12h4"/></svg>Engine <b id="engine">Ready</b></span><span class="chip"><svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2M9 2h6"/></svg>Played <b id="pt-line">0m</b></span></p>
+  </section>
+
+  <!-- right: two glass panels -->
+  <div class="panels">
+    <section class="glass settings">
+      <div class="panel-head"><h2>Settings</h2><p>Applied at the next Play</p></div>
+      <div class="row">
+        <span class="label">Resolution</span>
+        <div class="seg" data-key="Res">
+          <span class="thumb"></span>
+          <button data-v="1280x720">720p</button><button data-v="1920x1080">1080p</button><button data-v="2560x1440">1440p</button>
+        </div>
+      </div>
+      <div class="row">
+        <span class="label">Frame rate</span>
+        <div class="seg" data-key="Fps">
+          <span class="thumb"></span>
+          <button data-v="30">30</button><button data-v="40">40</button><button data-v="60">60</button>
+        </div>
+      </div>
+      <div class="row">
+        <span class="label">Console</span>
+        <div class="seg" data-key="Console">
+          <span class="thumb"></span>
+          <button data-v="series-s">Series S</button><button data-v="series-x">Series X</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="glass session">
+      <div class="panel-head"><h2>Last session</h2><p id="ended">No session yet</p></div>
+      <div class="stats">
+        <div class="stat"><span class="num" id="fps">–</span><span class="cap">Avg fps</span></div>
+        <div class="stat"><span class="num" id="min">–</span><span class="cap">Lowest</span></div>
+        <div class="stat"><span class="num" id="vram">–</span><span class="cap" id="vramcap">VRAM</span></div>
+        <div class="stat"><span class="num" id="time">–</span><span class="cap">Played</span></div>
+      </div>
+      <div class="plot">
+        <svg id="spark" preserveAspectRatio="none"></svg>
+        <p class="empty" id="empty">Frame rate appears here after your first session</p>
+      </div>
+    </section>
+  </div>
+</main>
+
+<div class="sheet drawer" id="sheet" hidden>
+  <div class="sheet-card det-card" role="dialog" aria-modal="true">
+    <div class="dhead"><div class="tabs"><button class="tab on" data-cmd="details">Session</button><button class="tab" data-cmd="playtime">Playtime</button><button class="tab" data-cmd="data">Data</button></div><button class="close" id="close" data-close aria-label="Close"><svg viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
+    <div class="dtitle"><h3>Last session</h3><p class="sub" id="det-sub">No session yet</p></div>
+    <div class="det-body" id="det-body">
+      <div class="big"><b id="t-avg">—</b><span>fps average</span></div>
+      <div class="tiles">
+        <div class="tile"><span>Lowest</span><b id="t-min">—</b><small>fps</small></div>
+        <div class="tile"><span>Highest</span><b id="t-max">—</b><small>fps</small></div>
+        <div class="tile"><span>VRAM</span><b id="t-vram">—</b><small id="t-vbud">GB</small></div>
+      </div>
+      <div class="det-chart">
+        <div class="det-chart-head"><span>Each minute</span><span id="det-play"></span></div>
+        <div class="bars" id="bars"></div>
+        <p class="det-empty" id="det-empty" hidden>No playing minutes yet: only the shader-compiling screen.</p>
+      </div>
+      <div class="health">
+        <div class="hrow"><i id="h-gpu-dot" class="hdot ok"></i><span>GPU</span><b id="h-gpu">No problems</b></div>
+        <div class="hrow"><i id="h-err-dot" class="hdot ok"></i><span>Engine errors</span><b id="h-err">0</b></div>
+        <div class="hrow"><i class="hdot info"></i><span>Session length</span><b id="h-len">—</b></div>
+      </div>
+      <div class="det-actions">
+        <button class="dbtn" data-cmd="logs">Open log folder</button>
+        <button class="dbtn" id="det-copy">Copy summary</button>
+      </div>
+    </div>
+  </div>
+</div>
+<div class="sheet" id="setsheet" hidden>
+  <div class="sheet-card set2" role="dialog" aria-modal="true">
+    <aside class="snav">
+      <h3>Settings</h3>
+      <button class="on" data-pane="general"><svg viewBox="0 0 24 24"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/></svg>General</button>
+      <button data-pane="graphics"><svg viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg>Graphics</button>
+      <button data-pane="updates"><svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg>Updates<i id="s-dot" hidden></i></button>
+      <button data-pane="about"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></svg>About</button>
+      <p class="sver" id="about">Mi Launcher</p>
+    </aside>
+    <div class="smain">
+      <button class="close" data-close aria-label="Close"><svg viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+      <section class="spane" data-pane="general">
+        <h4>General</h4>
+        <p class="sdesc">How Mi Launcher behaves while you play.</p>
+        <div class="sgroup">
+          <label class="srow"><span class="stx"><b>Lower background apps</b><small>Discord, Spotify, browsers and other launchers get low priority during a session.</small></span><input type="checkbox" class="switch" data-opt="LowBg"></label>
+          <label class="srow"><span class="stx"><b>Skip intro videos</b><small>Go straight to the game when it starts.</small></span><input type="checkbox" class="switch" data-opt="SkipIntro"></label>
+          <label class="srow"><span class="stx"><b>Ask before every Play</b><small>Show the graphics options each time you press Play.</small></span><input type="checkbox" class="switch" data-opt="AskBefore"></label>
+        </div>
+      </section>
+      <section class="spane" data-pane="graphics" hidden>
+        <h4>Graphics</h4>
+        <p class="sdesc">Used at the next Play. The same choices appear before each launch.</p>
+        <div class="sgroup">
+          <div class="srow"><div class="stx"><b>Upscaler</b><small>DLSS for NVIDIA cards, FSR for any card</small></div><div class="pick" data-key="Upscaler"><button data-v="dlss">DLSS</button><button data-v="fsr">FSR</button><button data-v="off">Off</button></div></div>
+          <div class="srow"><div class="stx"><b>Frame generation</b><small><span class="fgn">Extra frames between the game’s own</span></small></div><div class="pick" data-key="FrameGen"><button data-v="off">Off</button><button data-v="2x">2x</button><button data-v="3x">3x</button><button data-v="4x">4x</button></div></div>
+          <div class="srow"><div class="stx"><b>FPS on screen</b><small>Counter in the corner, F9 toggles it</small></div><div class="pick" data-key="Overlay"><button data-v="off">Off</button><button data-v="mini">Small</button><button data-v="full">Full</button></div></div>
+          <div class="srow"><div class="stx"><b>NVIDIA Reflex</b><small>Lower input delay on NVIDIA cards</small></div><div class="pick" data-key="Reflex"><button data-v="off">Off</button><button data-v="on">On</button><button data-v="boost">Boost</button></div></div>
+        </div>
+      </section>
+      <section class="spane" data-pane="updates" hidden>
+        <h4>Updates</h4>
+        <p class="sdesc">Mi Launcher checks for a new version each time it opens.</p>
+        <div class="sgroup">
+          <div class="srow"><div class="stx"><b id="u-state">You’re up to date</b><small id="u-sub">Version —</small></div><button class="dbtn" id="u-check">Check now</button></div>
+        </div>
+        <p class="slabel">What’s new</p>
+        <div id="news"></div>
+      </section>
+      <section class="spane" data-pane="about" hidden>
+        <h4>About</h4>
+        <p class="sdesc">A small launcher for the VODKA engine. Free and open source.</p>
+        <div class="sgroup">
+          <button class="srow link" data-link="website"><span class="stx"><b>Website</b><small>milauncher.click · downloads and changelog</small></span><svg class="ext" viewBox="0 0 24 24"><path d="M7 17 17 7M8 7h9v9"/></svg></button>
+          <button class="srow link" data-link="vodka"><span class="stx"><b>VODKA engine</b><small>github.com/skuza-oss/vodka · GPL-3.0</small></span><svg class="ext" viewBox="0 0 24 24"><path d="M7 17 17 7M8 7h9v9"/></svg></button>
+          <button class="srow link" data-cmd="logs"><span class="stx"><b>Log folder</b><small>Engine output of the last session</small></span><svg class="ext" viewBox="0 0 24 24"><path d="M7 17 17 7M8 7h9v9"/></svg></button>
+        </div>
+      </section>
+    </div>
+  </div>
+</div>
+
+
+<div class="sheet drawer" id="ptsheet" hidden>
+  <div class="sheet-card pt-card" role="dialog" aria-modal="true">
+    <div class="dhead"><div class="tabs"><button class="tab" data-cmd="details">Session</button><button class="tab on" data-cmd="playtime">Playtime</button><button class="tab" data-cmd="data">Data</button></div><button class="close" data-close aria-label="Close"><svg viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
+    <div class="dbody pt-body">
+      <div class="big"><b id="pt-total">0m</b><span id="pt-meta">No sessions yet</span></div>
+
+      <p class="dgroup">By save</p>
+      <div id="pt-saves"></div>
+      <p class="pt-empty" id="pt-saves-empty">Time appears here for the save slot the game writes during a session.</p>
+
+      <p class="dgroup">Custom</p>
+      <div id="pt-trackers"></div>
+      <form class="pt-new" id="pt-new"><input id="pt-name" maxlength="40" placeholder="New counter, e.g. 100% run" autocomplete="off"><button class="dbtn go" type="submit">Add</button></form>
+      <p class="pt-hint">The one with the green mark counts your sessions. Click a counter to switch to it or pause it.</p>
+      <div class="dconfirm" id="pt-confirm" hidden><p id="pt-ask"></p><div class="pt-edit" id="pt-editrow" hidden><input id="pt-input" autocomplete="off"></div><div class="dbtns"><button class="dbtn" id="pt-no">Cancel</button><button class="dbtn go" id="pt-yes">Confirm</button></div></div>
+      <p class="dnote" id="pt-note" hidden></p>
+    </div>
+  </div>
+</div>
+
+<div class="sheet drawer" id="datasheet" hidden>
+  <div class="sheet-card data-card" role="dialog" aria-modal="true">
+    <div class="dhead"><div class="tabs"><button class="tab" data-cmd="details">Session</button><button class="tab" data-cmd="playtime">Playtime</button><button class="tab on" data-cmd="data">Data</button></div><button class="close" data-close aria-label="Close"><svg viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
+    <div class="dbody">
+      <p class="dgroup">Saves</p>
+      <button class="drow" data-op="backup"><span class="dic"><svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5M12 15V3"/></svg></span><span class="dtx"><b>Back up saves</b><small id="d-saves">—</small></span></button>
+      <button class="drow" data-op="load"><span class="dic"><svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m17 8-5-5-5 5M12 3v12"/></svg></span><span class="dtx"><b>Load saves…</b><small id="d-load">Restore a backup .zip. Current saves are backed up first.</small></span></button>
+      <button class="drow" data-op="openbackups"><span class="dic"><svg viewBox="0 0 24 24"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.7-.9l-.8-1.2A2 2 0 0 0 7.9 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg></span><span class="dtx"><b>Open backups folder</b><small id="d-last">Documents › Mi Launcher › Backups</small></span></button>
+      <p class="dgroup">Reset</p>
+      <button class="drow danger" data-op="resetstory"><span class="dic"><svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg></span><span class="dtx"><b>Reset story</b><small id="d-story">Start from the beginning. A backup is made first.</small></span></button>
+      <button class="drow danger" data-op="resetsettings"><span class="dic"><svg viewBox="0 0 24 24"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/></svg></span><span class="dtx"><b>Reset in-game settings</b><small id="d-ini">Graphics, controls and audio back to defaults.</small></span></button>
+      <button class="drow danger" data-op="clearcache"><span class="dic"><svg viewBox="0 0 24 24"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/></svg></span><span class="dtx"><b>Clear shader cache</b><small id="d-cache">—</small></span></button>
+      <p class="dnote" id="d-note" hidden></p>
+      <div class="dconfirm" id="d-confirm" hidden><p id="d-ask"></p><div class="dbtns"><button class="dbtn" id="d-no">Cancel</button><button class="dbtn go" id="d-yes">Confirm</button></div></div>
+    </div>
+  </div>
+</div>
+
+<div class="sheet" id="launchsheet" hidden>
+  <div class="sheet-card launch-card" role="dialog" aria-modal="true">
+    <div class="sheet-head"><h3>Before you play</h3><button class="close" data-close aria-label="Close"><svg viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
+    <div class="lbody">
+      <div class="lrow"><div><b>Upscaler</b><small>DLSS for NVIDIA cards, FSR for any card</small></div>
+        <div class="pick" data-key="Upscaler"><button data-v="dlss">DLSS</button><button data-v="fsr">FSR</button><button data-v="off">Off</button></div></div>
+      <div class="lrow"><div><b>Frame generation</b><small id="fg-note">Extra frames between the game's own</small></div>
+        <div class="pick" data-key="FrameGen"><button data-v="off">Off</button><button data-v="2x">2x<i>Recommended</i></button><button data-v="3x">3x</button><button data-v="4x">4x</button></div></div>
+      <div class="lrow"><div><b>FPS on screen</b><small>A counter in the corner while you play (F9 toggles it)</small></div>
+        <div class="pick" data-key="Overlay"><button data-v="off">Off</button><button data-v="mini">Small</button><button data-v="full">Full</button></div></div>
+      <div class="lrow"><div><b>NVIDIA Reflex</b><small>Lower input delay on NVIDIA cards</small></div>
+        <div class="pick" data-key="Reflex"><button data-v="off">Off</button><button data-v="on">On</button><button data-v="boost">Boost</button></div></div>
+    </div>
+    <div class="lfoot">
+      <label class="lask"><input type="checkbox" id="l-ask"> Ask every time</label>
+      <button class="dbtn" data-close>Cancel</button>
+      <button class="dbtn go" id="l-play"><svg viewBox="0 0 24 24"><path d="M7 4.5v15l12.5-7.5z"/></svg>Play</button>
+    </div>
+  </div>
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>

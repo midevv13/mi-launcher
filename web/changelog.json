@@ -1,0 +1,62 @@
+[
+ {
+  "version": "1.3.1",
+  "date": "2026-12-14",
+  "title": "New Settings",
+  "changes": [
+   "Settings rebuilt with sections: General, Graphics, Updates and About",
+   "Graphics options can now be changed from Settings too",
+   "Check for updates by hand, with the changelog next to it",
+   "Mi Launcher is now open source (MIT)"
+  ]
+ },
+ {
+  "version": "1.3.0",
+  "date": "2026-12-14",
+  "title": "A cleaner look",
+  "changes": [
+   "Refreshed main screen: launch options shown under the title, calmer panels",
+   "What's new list inside the launcher (Settings)",
+   "New website at milauncher.click with this changelog"
+  ]
+ },
+ {
+  "version": "1.2.1",
+  "date": "2026-12-14",
+  "title": "New address",
+  "changes": [
+   "The launcher now links to milauncher.click",
+   "Update checks try the new domain first"
+  ]
+ },
+ {
+  "version": "1.2.0",
+  "date": "2026-12-14",
+  "title": "Updates in one click",
+  "changes": [
+   "Update button appears when a new version is out: download, check, install and restart on its own",
+   "Launch options before Play: DLSS or FSR, frame generation (2x recommended), FPS on screen, NVIDIA Reflex",
+   "Session, Playtime and Data in one side panel with tabs"
+  ]
+ },
+ {
+  "version": "1.1.0",
+  "date": "2026-12-14",
+  "title": "Playtime and game data",
+  "changes": [
+   "Playtime: total, per save slot and custom counters",
+   "Game data: back up and load saves, reset story or settings, clear the shader cache, all with a confirm step",
+   "Session details with frame rate per minute, VRAM and GPU health",
+   "Rewritten as a native program: opens in under a second, no scripts"
+  ]
+ },
+ {
+  "version": "1.0.0",
+  "date": "2026-12-12",
+  "title": "First release",
+  "changes": [
+   "Pick resolution, frame rate and console, then press Play",
+   "Classic Windows installer, no admin rights needed"
+  ]
+ }
+]

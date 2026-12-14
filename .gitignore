@@ -1,0 +1,6 @@
+*.exe
+*.zip
+*.dll
+webview2/
+payload/
+web/bg.webp

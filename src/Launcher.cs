@@ -1,0 +1,768 @@
+// Mi Launcher.exe: the whole launcher in one program. A native window shows web\index.html (WebView2);
+// this file starts the game with the VODKA engine, watches the session, reads its summary and looks
+// after the game data. It runs no script and no PowerShell, and it never changes a game file.
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Globalization;
+using System.IO;
+using System.IO.Compression;
+using System.Linq;
+using System.Reflection;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Threading.Tasks;
+using System.Web.Script.Serialization;
+using System.Windows;
+using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+using Microsoft.Web.WebView2.Core;
+using Microsoft.Web.WebView2.Wpf;
+
+[assembly: AssemblyTitle("Mi Launcher")]
+[assembly: AssemblyProduct("Mi Launcher")]
+[assembly: AssemblyDescription("Mi Launcher")]
+[assembly: AssemblyCompany("Mi Launcher")]
+[assembly: AssemblyCopyright("Mi Launcher")]
+[assembly: AssemblyFileVersion("1.3.1.0")]
+[assembly: AssemblyVersion("1.3.1.0")]
+
+static class Program {
+    public static readonly string Base = AppDomain.CurrentDomain.BaseDirectory;
+
+    [STAThread]
+    static void Main() {
+        // the WebView2 libraries live in webview2\ beside the program
+        AppDomain.CurrentDomain.AssemblyResolve += (s, e) => {
+            string p = Path.Combine(Base, "webview2", new AssemblyName(e.Name).Name + ".dll");
+            return File.Exists(p) ? Assembly.LoadFrom(p) : null;
+        };
+        Updater.CleanUp();
+        Run();
+    }
+
+    static void Run() {
+        var app = new Application { ShutdownMode = ShutdownMode.OnMainWindowClose };
+        app.DispatcherUnhandledException += (s, e) => {
+            MessageBox.Show(e.Exception.Message, Launcher.AppName, MessageBoxButton.OK, MessageBoxImage.Error);
+            e.Handled = true;
+        };
+        app.Run(new Launcher());
+    }
+}
+
+sealed class Launcher : Window {
+    public const string AppName = "Mi Launcher";
+    const string GameExeName = "game_scarlett_master.exe";
+    static readonly string[] BgNames = { "DiscordPTB", "Discord", "Spotify", "Telegram", "chrome", "msedge", "steamwebhelper", "EpicGamesLauncher" };
+    static readonly Dictionary<string, string[]> Allowed = new Dictionary<string, string[]> {
+        { "Res", new[] { "1280x720", "1920x1080", "2560x1440" } },
+        { "Fps", new[] { "30", "40", "60" } },
+        { "Console", new[] { "series-s", "series-x" } },
+        { "Upscaler", new[] { "dlss", "fsr", "off" } },
+        { "FrameGen", new[] { "off", "2x", "3x", "4x" } },
+        { "Overlay", new[] { "off", "mini", "full" } },
+        { "Reflex", new[] { "off", "on", "boost" } },
+    };
+
+    readonly JavaScriptSerializer json = new JavaScriptSerializer();
+    readonly string vodkaDir, vodkaData, vodkaCache, vodkaExe, vodkaLog, appIcon, setDir, setFile;
+    readonly string titleDir, savesDir, gameIni, backupDir;
+    readonly Dictionary<string, object> choice;
+    readonly WebView2 wv = new WebView2();
+    readonly DispatcherTimer timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+    string gameDir = "";
+    Process proc;
+    StreamWriter procLog;
+    readonly object logLock = new object();
+    DateTime started;
+    bool lowered;
+    Playtime play;
+
+    [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr h, int a, ref int v, int s);
+
+    public Launcher() {
+        string b = Program.Base;
+        // An installed copy has launcher-config.ini beside it (written by Setup) naming VODKA's folders.
+        // Older installs wrote launcher-config.ps1 with the same names; it is only read as text, never run.
+        var cfg = ReadConfig(Path.Combine(b, "launcher-config.ini"));
+        if (cfg.Count == 0) cfg = ReadConfig(Path.Combine(b, "launcher-config.ps1"));
+        vodkaDir = Get(cfg, "VodkaDir") ?? Path.Combine(Program.Base, "vodka");
+        vodkaData = Get(cfg, "VodkaData") ?? Path.Combine(vodkaDir, "data");
+        vodkaCache = Get(cfg, "VodkaCache") ?? Path.Combine(vodkaDir, "cache");
+        vodkaExe = Path.Combine(vodkaDir, "vodka.exe");
+        vodkaLog = Path.Combine(vodkaDir, @"logs\play.log");
+        appIcon = Get(cfg, "AppIcon");
+        if (appIcon == null || !File.Exists(appIcon)) appIcon = Path.Combine(b, "mi-launcher.ico");
+        setDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Launcher");
+        string testDir = Environment.GetEnvironmentVariable("MIL_SETTINGS_DIR");   // used only to check builds
+        if (!string.IsNullOrEmpty(testDir)) setDir = testDir;
+        setFile = Path.Combine(setDir, "launcher-settings.json");
+        titleDir = Path.Combine(vodkaData, "7952987A");
+        savesDir = Path.Combine(titleDir, "saves");
+        gameIni = Path.Combine(titleDir, "settings.ini");
+        backupDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), @"Mi Launcher\Backups");
+
+        choice = ReadSettings();
+        play = Playtime.Load(Path.Combine(setDir, "playtime.json"));
+        // the game folder is chosen in Mi Launcher; an older config or the launcher's own folder also work
+        foreach (var d in new[] { choice["GameDir"] as string, Get(cfg, "GameDir"), b.TrimEnd('\\') })
+            if (IsGameDir(d)) { gameDir = d; break; }
+
+        Title = AppName; Width = 1180; Height = 800; MinWidth = 960; MinHeight = 680;
+        WindowStartupLocation = WindowStartupLocation.CenterScreen;
+        Background = (Brush)new BrushConverter().ConvertFromString("#121621");
+        try { Icon = BitmapFrame.Create(new Uri(appIcon)); } catch { }
+        SourceInitialized += (s, e) => { int v = 1; DwmSetWindowAttribute(new WindowInteropHelper(this).Handle, 20, ref v, 4); };
+
+        CoreWebView2Environment.SetLoaderDllFolderPath(Path.Combine(b, "webview2"));
+        wv.CreationProperties = new CoreWebView2CreationProperties {
+            UserDataFolder = Path.Combine(setDir, "webview"),
+            // local page only: no SmartScreen URL check or other online features
+            AdditionalBrowserArguments = "--disable-features=msSmartScreenProtection,msEdgeUpdate --disable-background-networking --no-first-run",
+        };
+        wv.DefaultBackgroundColor = System.Drawing.ColorTranslator.FromHtml("#121621");
+        Content = wv;
+        wv.CoreWebView2InitializationCompleted += OnWebReady;
+        wv.WebMessageReceived += (s, e) => { try { OnMessage(json.Deserialize<Dictionary<string, object>>(e.WebMessageAsJson)); } catch { } };
+        Loaded += async (s, e) => { try { await wv.EnsureCoreWebView2Async(); } catch { } };
+        Closing += OnClosing;
+        timer.Tick += OnTick;
+        SetBgPriority(ProcessPriorityClass.Normal);
+    }
+
+    // ------------------------------------------------------------------ settings and config
+    static Dictionary<string, string> ReadConfig(string path) {
+        var d = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        if (!File.Exists(path)) return d;
+        foreach (var line in File.ReadAllLines(path)) {
+            var m = Regex.Match(line, @"^\s*\$(\w+)\s*=\s*'((?:[^']|'')*)'\s*$");
+            if (m.Success) d[m.Groups[1].Value] = m.Groups[2].Value.Replace("''", "'");
+            else { m = Regex.Match(line, @"^\s*(\w+)\s*=(.*)$"); if (m.Success) d[m.Groups[1].Value] = m.Groups[2].Value.Trim(); }
+        }
+        return d;
+    }
+    static string Get(Dictionary<string, string> d, string k) { string v; return d.TryGetValue(k, out v) && v.Length > 0 ? v : null; }
+
+    Dictionary<string, object> ReadSettings() {
+        var s = new Dictionary<string, object> {
+            { "Res", "1920x1080" }, { "Fps", "60" }, { "Console", "series-s" }, { "LowBg", true }, { "SkipIntro", true }, { "GameDir", "" },
+            { "Upscaler", "dlss" }, { "FrameGen", "2x" }, { "Overlay", "off" }, { "Reflex", "on" }, { "AskBefore", true },
+        };
+        try {
+            var j = json.Deserialize<Dictionary<string, object>>(File.ReadAllText(setFile));
+            foreach (var k in s.Keys.ToList()) if (j.ContainsKey(k) && j[k] != null) s[k] = j[k];
+        } catch { }
+        return s;
+    }
+    void SaveSettings() {
+        try { Directory.CreateDirectory(setDir); File.WriteAllText(setFile, json.Serialize(choice), new UTF8Encoding(false)); } catch { }
+    }
+    static bool IsGameDir(string d) { return !string.IsNullOrEmpty(d) && File.Exists(Path.Combine(d, GameExeName)); }
+    static bool Flag(object o) { return o is bool && (bool)o; }
+
+    // ------------------------------------------------------------------ talking to the page
+    void Send(Dictionary<string, object> msg) {
+        if (wv.CoreWebView2 != null) wv.CoreWebView2.PostWebMessageAsJson(json.Serialize(msg));
+    }
+    void SetState(string eyebrow, string headline, string lead, string tone) {
+        Send(new Dictionary<string, object> { { "type", "state" }, { "kind", "other" }, { "eyebrow", eyebrow }, { "headline", headline }, { "lead", lead }, { "tone", tone } });
+    }
+    void SendBusy(bool busy) { Send(new Dictionary<string, object> { { "type", "busy" }, { "busy", busy } }); }
+    void SendGame() { Send(new Dictionary<string, object> { { "type", "game" }, { "game", IsGameDir(gameDir) }, { "gameDir", gameDir } }); }
+
+    void OnWebReady(object sender, CoreWebView2InitializationCompletedEventArgs e) {
+        if (!e.IsSuccess) {
+            MessageBox.Show("The Microsoft Edge WebView2 Runtime is needed to show Mi Launcher.\n\n" + e.InitializationException.Message, AppName, MessageBoxButton.OK, MessageBoxImage.Error);
+            Close(); return;
+        }
+        var c = wv.CoreWebView2;
+        c.Settings.AreDevToolsEnabled = false;
+        c.Profile.PreferredColorScheme = CoreWebView2PreferredColorScheme.Dark;
+        c.Settings.AreDefaultContextMenusEnabled = false;
+        c.Settings.IsStatusBarEnabled = false;
+        c.Settings.IsZoomControlEnabled = false;
+        c.Settings.AreBrowserAcceleratorKeysEnabled = false;
+        c.SetVirtualHostNameToFolderMapping("mi-launcher.local", Path.Combine(Program.Base, "web"), CoreWebView2HostResourceAccessKind.DenyCors);
+        // the page stays inside Mi Launcher: no other sites, no new windows
+        c.NavigationStarting += (s, a) => { if (!a.Uri.StartsWith("https://mi-launcher.local/")) a.Cancel = true; };
+        c.NewWindowRequested += (s, a) => a.Handled = true;
+        string shot = Environment.GetEnvironmentVariable("MIL_SHOT");
+        if (!string.IsNullOrEmpty(shot)) c.NavigationCompleted += async (s, a) => {
+            await Task.Delay(1500);
+            string js = Environment.GetEnvironmentVariable("MIL_SHOT_JS");
+            if (!string.IsNullOrEmpty(js)) { await c.ExecuteScriptAsync(js); await Task.Delay(1200); }
+            using (var f = File.Create(shot)) await c.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, f);
+            Close();
+        };
+        c.Navigate("https://mi-launcher.local/index.html");
+    }
+
+    void OnMessage(Dictionary<string, object> m) {
+        string cmd = m.ContainsKey("cmd") ? m["cmd"] as string : null;
+        switch (cmd) {
+            case "ready":
+                Send(new Dictionary<string, object> {
+                    { "type", "init" },
+                    { "settings", new Dictionary<string, object> { { "Res", choice["Res"] }, { "Fps", choice["Fps"] }, { "Console", choice["Console"] },
+                        { "Upscaler", choice["Upscaler"] }, { "FrameGen", choice["FrameGen"] }, { "Overlay", choice["Overlay"] }, { "Reflex", choice["Reflex"] }, { "AskBefore", Flag(choice["AskBefore"]) } } },
+                    { "game", IsGameDir(gameDir) }, { "gameDir", gameDir }, { "engine", File.Exists(vodkaExe) },
+                    { "version", Assembly.GetExecutingAssembly().GetName().Version.ToString(2) },
+                });
+                UpdateLastGame();
+                SendPlaytime(null, null);
+                Task.Run(() => Updater.Check()).ContinueWith(t => { if (t.Result != null) Dispatcher.Invoke(() => Send(t.Result)); });
+                if (Process.GetProcessesByName("vodka").Length > 0) SetState("Already running", "The game is already open.", "Close it before starting a new session from here.", "warn");
+                break;
+            case "set": {
+                string k = m.ContainsKey("key") ? Convert.ToString(m["key"]) : "";
+                object raw = m.ContainsKey("value") ? m["value"] : null;
+                if (proc != null) break;
+                if (Allowed.ContainsKey(k) && Allowed[k].Contains(Convert.ToString(raw))) { choice[k] = Convert.ToString(raw); SaveSettings(); }
+                else if ((k == "LowBg" || k == "SkipIntro" || k == "AskBefore") && raw is bool) { choice[k] = raw; SaveSettings(); }
+                break;
+            }
+            case "settings":
+                Send(new Dictionary<string, object> {
+                    { "type", "settings" }, { "busy", proc != null },
+                    { "settings", new Dictionary<string, object> { { "LowBg", Flag(choice["LowBg"]) }, { "SkipIntro", Flag(choice["SkipIntro"]) }, { "AskBefore", Flag(choice["AskBefore"]) } } },
+                    { "version", Assembly.GetExecutingAssembly().GetName().Version.ToString(3) },
+                });
+                break;
+            case "checkupdate":
+                Task.Run(() => Updater.Check()).ContinueWith(t => Dispatcher.Invoke(() =>
+                    Send(t.Result ?? new Dictionary<string, object> { { "type", "update" }, { "state", "none" } })));
+                break;
+            case "update":
+                if (proc != null) { Send(new Dictionary<string, object> { { "type", "update" }, { "state", "error" }, { "note", "Close the game first." } }); break; }
+                Send(new Dictionary<string, object> { { "type", "update" }, { "state", "working" } });
+                Task.Run(() => Updater.Install()).ContinueWith(t => Dispatcher.Invoke(() => {
+                    if (t.Result == null) { Process.Start(new ProcessStartInfo { FileName = Path.Combine(Program.Base, "Mi Launcher.exe"), UseShellExecute = false, WorkingDirectory = Program.Base }); Close(); }
+                    else Send(new Dictionary<string, object> { { "type", "update" }, { "state", "error" }, { "note", t.Result } });
+                }));
+                break;
+            case "link": {
+                // only these two addresses open, in the default browser
+                string to = m.ContainsKey("to") ? Convert.ToString(m["to"]) : "";
+                string url = to == "website" ? "https://milauncher.click" : to == "vodka" ? "https://github.com/skuza-oss/vodka" : null;
+                if (url != null) Process.Start(new ProcessStartInfo { FileName = url, UseShellExecute = true });
+                break;
+            }
+            case "play": StartGame(); break;
+            case "playtime": SendPlaytime("", "ok"); break;
+            case "playop": PlayOp(m); break;
+            case "pickgame": if (proc == null) SelectGameDir(); break;
+            case "details": {
+                string log = vodkaLog;
+                Task.Run(() => new object[] { Summary.Data(log), Summary.Text(log) }).ContinueWith(t => {
+                    var r = t.Status == TaskStatus.RanToCompletion ? t.Result : new object[] { null, "" };
+                    Send(new Dictionary<string, object> { { "type", "details" }, { "data", r[0] }, { "text", r[1] } });
+                }, TaskScheduler.FromCurrentSynchronizationContext());
+                break;
+            }
+            case "logs": { string d = Path.GetDirectoryName(vodkaLog); if (Directory.Exists(d)) OpenFolder(d); break; }
+            case "saves": { string d = Directory.Exists(savesDir) ? savesDir : vodkaData; if (Directory.Exists(d)) OpenFolder(d); break; }
+            case "data": SendData("", "ok"); break;
+            case "dataop": DataOp(m.ContainsKey("op") ? Convert.ToString(m["op"]) : ""); break;
+        }
+    }
+
+    static void OpenFolder(string d) { Process.Start(new ProcessStartInfo { FileName = d, UseShellExecute = true }); }
+
+    // The summary is read in the background so the window never waits for it.
+    void UpdateLastGame() {
+        string log = vodkaLog;
+        Task.Run(() => Summary.Data(log)).ContinueWith(t => {
+            Send(new Dictionary<string, object> { { "type", "session" }, { "data", t.Status == TaskStatus.RanToCompletion ? t.Result : null } });
+        }, TaskScheduler.FromCurrentSynchronizationContext());
+    }
+
+    // ------------------------------------------------------------------ starting and watching the game
+    static void SetBgPriority(ProcessPriorityClass cls) {
+        foreach (var n in BgNames)
+            foreach (var p in Process.GetProcessesByName(n)) { try { p.PriorityClass = cls; } catch { } finally { p.Dispose(); } }
+    }
+
+    void StartGame() {
+        if (!File.Exists(vodkaExe)) { SetState("Engine missing", "Something is missing.", "The engine is not in " + vodkaDir + ". Reinstall Mi Launcher.", "err"); return; }
+        if (!IsGameDir(gameDir)) { SelectGameDir(); if (!IsGameDir(gameDir)) return; }
+        if (Process.GetProcessesByName("vodka").Length > 0) { SetState("Already running", "The game is already open.", "Close it before starting a new session.", "warn"); return; }
+        SaveSettings();
+        lowered = Flag(choice["LowBg"]);
+        if (lowered) SetBgPriority(ProcessPriorityClass.Idle);
+        Directory.CreateDirectory(Path.GetDirectoryName(vodkaLog));
+        Directory.CreateDirectory(vodkaData); Directory.CreateDirectory(vodkaCache);
+
+        var psi = new ProcessStartInfo {
+            FileName = vodkaExe,
+            Arguments = "run \"" + Path.Combine(gameDir, GameExeName) + "\" --execute --console " + choice["Console"] + (Flag(choice["SkipIntro"]) ? " -- -skipToIIS" : ""),
+            WorkingDirectory = vodkaDir,
+            UseShellExecute = false, CreateNoWindow = true,
+            RedirectStandardOutput = true, RedirectStandardError = true,
+            StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8,
+        };
+        // only these LARP_ switches reach the game: cache and saves in their own folders
+        foreach (var k in psi.EnvironmentVariables.Keys.Cast<string>().Where(k => k.StartsWith("LARP_", StringComparison.OrdinalIgnoreCase)).ToList())
+            psi.EnvironmentVariables.Remove(k);
+        psi.EnvironmentVariables["LARP_DATA_DIR"] = vodkaData;
+        psi.EnvironmentVariables["LARP_CACHE_DIR"] = vodkaCache;
+        psi.EnvironmentVariables["LARP_DLSS_PATH"] = Path.Combine(vodkaDir, "dlss");
+        psi.EnvironmentVariables["LARP_STREAMLINE_DIR"] = Path.Combine(vodkaDir, "streamline");
+        psi.EnvironmentVariables["LARP_FSR_PATH"] = Path.Combine(vodkaDir, "fsr");
+        psi.EnvironmentVariables["LARP_RESOLUTION"] = Convert.ToString(choice["Res"]);
+        psi.EnvironmentVariables["LARP_FRAME_RATE"] = Convert.ToString(choice["Fps"]);
+        // launch options from the pop-up before Play
+        string up = Convert.ToString(choice["Upscaler"]), fg = Convert.ToString(choice["FrameGen"]);
+        psi.EnvironmentVariables["LARP_UPSCALER"] = up;
+        if (up == "off") fg = "off";                       // frame generation needs DLSS or FSR
+        if (up == "fsr" && fg != "off") fg = "2x";         // FSR makes one picture per frame
+        psi.EnvironmentVariables["LARP_FRAME_GENERATION"] = fg;
+        if (fg != "off") psi.EnvironmentVariables["LARP_FRAME_GENERATOR"] = up;
+        psi.EnvironmentVariables["LARP_PERF_OVERLAY"] = Convert.ToString(choice["Overlay"]);
+        psi.EnvironmentVariables["LARP_REFLEX"] = Convert.ToString(choice["Reflex"]);
+
+        // the engine's output goes to logs\play.log, as before
+        procLog = new StreamWriter(new FileStream(vodkaLog, FileMode.Create, FileAccess.Write, FileShare.ReadWrite), new UTF8Encoding(false)) { AutoFlush = true };
+        DataReceivedEventHandler write = (s, a) => { if (a.Data != null) lock (logLock) { if (procLog != null) procLog.WriteLine(a.Data); } };
+        try {
+            proc = new Process { StartInfo = psi };
+            proc.OutputDataReceived += write; proc.ErrorDataReceived += write;
+            proc.Start();
+            proc.BeginOutputReadLine(); proc.BeginErrorReadLine();
+        } catch (Exception ex) {
+            proc = null; CloseLog();
+            if (lowered) SetBgPriority(ProcessPriorityClass.Normal);
+            SetState("Could not start", "The game did not start.", ex.Message, "err");
+            return;
+        }
+        started = DateTime.Now;
+        SendBusy(true);
+        SetState("Playing", "Have fun.", "The first start after an update compiles shaders. Wait for the counter at the top of the game window.", "live");
+        timer.Start();
+    }
+
+    void CloseLog() { lock (logLock) { if (procLog != null) { procLog.Dispose(); procLog = null; } } }
+
+    void OnTick(object sender, EventArgs e) {
+        if (proc == null) return;
+        if (proc.HasExited) {
+            timer.Stop();
+            proc.WaitForExit();          // lets the last log lines arrive
+            proc.Dispose(); proc = null; CloseLog();
+            if (lowered) SetBgPriority(ProcessPriorityClass.Normal);
+            play.Record(started, DateTime.Now, savesDir);
+            SendBusy(false);
+            SendPlaytime(null, null);
+            SetState("Session ended", "Welcome back.", "Background apps are back to normal priority. Your summary is below.", "ok");
+            UpdateLastGame();
+            return;
+        }
+        var el = DateTime.Now - started;
+        Send(new Dictionary<string, object> { { "type", "clock" }, { "text", string.Format("{0:00}:{1:00}", Math.Floor(el.TotalMinutes), el.Seconds) } });
+    }
+
+    void SelectGameDir() {
+        using (var d = new System.Windows.Forms.FolderBrowserDialog {
+            Description = "Select the folder of your copy of the game (the one that contains " + GameExeName + ").",
+            ShowNewFolderButton = false, SelectedPath = gameDir,
+        }) {
+            if (d.ShowDialog(new Win32Owner(new WindowInteropHelper(this).Handle)) != System.Windows.Forms.DialogResult.OK) return;
+            if (!IsGameDir(d.SelectedPath)) {
+                MessageBox.Show(this, GameExeName + " was not found in:\n\n" + d.SelectedPath + "\n\nSelect the folder of your copy of the game.", AppName, MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+            gameDir = d.SelectedPath; choice["GameDir"] = gameDir; SaveSettings();
+            SendGame();
+        }
+    }
+    sealed class Win32Owner : System.Windows.Forms.IWin32Window { public Win32Owner(IntPtr h) { Handle = h; } public IntPtr Handle { get; private set; } }
+
+    // ------------------------------------------------------------------ game data: back up, load, reset
+    // Every change first makes a backup in Documents\Mi Launcher\Backups, so nothing is ever lost.
+    static void DirInfo(string d, out int files, out long bytes) {
+        files = 0; bytes = 0;
+        if (!Directory.Exists(d)) return;
+        try { foreach (var f in new DirectoryInfo(d).EnumerateFiles("*", SearchOption.AllDirectories)) { files++; bytes += f.Length; } } catch { }
+    }
+    void SendData(string note, string tone) {
+        int sf, cf; long sb, cb;
+        DirInfo(savesDir, out sf, out sb); DirInfo(vodkaCache, out cf, out cb);
+        var last = Directory.Exists(backupDir) ? new DirectoryInfo(backupDir).GetFiles("saves-*.zip").OrderByDescending(f => f.LastWriteTime).FirstOrDefault() : null;
+        Send(new Dictionary<string, object> {
+            { "type", "data" }, { "saves", sf }, { "savesBytes", sb }, { "cacheBytes", cb }, { "settings", File.Exists(gameIni) },
+            { "lastBackup", last != null ? last.LastWriteTime.ToString("dd/MM HH:mm") : "" },
+            { "busy", proc != null }, { "note", note }, { "tone", tone },
+        });
+    }
+    string Stamp() { return DateTime.Now.ToString("yyyy-MM-dd_HH-mm-ss"); }
+    string BackupSaves(string why) {
+        int n; long b; DirInfo(savesDir, out n, out b);
+        if (n == 0) return null;
+        Directory.CreateDirectory(backupDir);
+        string zip = Path.Combine(backupDir, "saves-" + Stamp() + "-" + why + ".zip");
+        ZipFile.CreateFromDirectory(savesDir, zip);
+        return zip;
+    }
+    void DataOp(string op) {
+        if (proc != null) { SendData("Close the game first.", "warn"); return; }
+        try {
+            int n; long b;
+            switch (op) {
+                case "backup": {
+                    string z = BackupSaves("manual");
+                    if (z != null) SendData("Backed up as " + Path.GetFileName(z) + ".", "ok"); else SendData("There are no saves to back up yet.", "warn");
+                    break;
+                }
+                case "openbackups": Directory.CreateDirectory(backupDir); OpenFolder(backupDir); break;
+                case "load": {
+                    var d = new Microsoft.Win32.OpenFileDialog { Title = "Load saves", Filter = "Save backup (*.zip)|*.zip" };
+                    if (Directory.Exists(backupDir)) d.InitialDirectory = backupDir;
+                    if (d.ShowDialog(this) != true) return;
+                    using (var z = ZipFile.OpenRead(d.FileName)) {
+                        bool any = z.Entries.Any(x => x.Name.Length > 0);
+                        bool bad = z.Entries.Any(x => Regex.IsMatch(x.FullName, @"(^|[\\/])\.\.([\\/]|$)") || Regex.IsMatch(x.FullName, @"^[\\/]") || x.FullName.Contains(":"));
+                        if (!any || bad) { SendData("That file is not a save backup.", "err"); return; }
+                    }
+                    if (MessageBox.Show(this, "Load the saves from:\n" + Path.GetFileName(d.FileName) + "\n\nYour current saves are backed up first, then replaced.", AppName, MessageBoxButton.OKCancel, MessageBoxImage.Warning) != MessageBoxResult.OK) return;
+                    string was = BackupSaves("before-load");
+                    string tmp = Path.Combine(Path.GetTempPath(), "mil-load-" + Guid.NewGuid().ToString("N"));
+                    ZipFile.ExtractToDirectory(d.FileName, tmp);
+                    if (Directory.Exists(savesDir)) Directory.Delete(savesDir, true);
+                    Directory.CreateDirectory(titleDir);
+                    Directory.Move(tmp, savesDir);
+                    SendData(was != null ? "Saves loaded. The previous ones are in Backups." : "Saves loaded.", "ok");
+                    break;
+                }
+                case "resetstory": {
+                    DirInfo(savesDir, out n, out b);
+                    if (n == 0) { SendData("There is no story progress to reset.", "warn"); return; }
+                    string z = BackupSaves("before-reset");
+                    if (z == null || !File.Exists(z)) throw new IOException("The backup could not be made, so nothing was removed.");
+                    Directory.Delete(savesDir, true);
+                    SendData("Story reset. Backup: " + Path.GetFileName(z) + ".", "ok");
+                    break;
+                }
+                case "resetsettings":
+                    if (!File.Exists(gameIni)) { SendData("In-game settings are already at their defaults.", "warn"); return; }
+                    Directory.CreateDirectory(backupDir);
+                    File.Copy(gameIni, Path.Combine(backupDir, "settings-" + Stamp() + ".ini"));
+                    File.Delete(gameIni);
+                    SendData("In-game settings reset. The old file is in Backups.", "ok");
+                    break;
+                case "clearcache": {
+                    DirInfo(vodkaCache, out n, out b);
+                    if (n == 0) { SendData("The shader cache is already empty.", "warn"); return; }
+                    var dir = new DirectoryInfo(vodkaCache);
+                    foreach (var f in dir.GetFiles()) { f.Attributes = FileAttributes.Normal; f.Delete(); }
+                    foreach (var sd in dir.GetDirectories()) sd.Delete(true);
+                    SendData("Shader cache cleared. The next start will take longer.", "ok");
+                    break;
+                }
+            }
+        } catch (Exception ex) { SendData("Could not finish: " + ex.Message, "err"); }
+    }
+
+    // ------------------------------------------------------------------ playtime
+    void SendPlaytime(string note, string tone) {
+        var d = play.ToMessage(proc != null ? (double?)(DateTime.Now - started).TotalSeconds : null);
+        d["type"] = "playtime"; d["open"] = note != null; d["note"] = note ?? ""; d["tone"] = tone ?? "ok";
+        Send(d);
+    }
+    void PlayOp(Dictionary<string, object> m) {
+        string op = m.ContainsKey("op") ? Convert.ToString(m["op"]) : "";
+        string id = m.ContainsKey("id") ? Convert.ToString(m["id"]) : "";
+        string name = m.ContainsKey("name") ? Convert.ToString(m["name"]).Trim() : "";
+        if (name.Length > 40) name = name.Substring(0, 40);
+        string note;
+        switch (op) {
+            case "new": note = play.AddTracker(name); break;
+            case "use": note = play.UseTracker(id); break;
+            case "rename": note = play.RenameTracker(id, name); break;
+            case "reset": note = play.ResetTracker(id); break;
+            case "delete": note = play.DeleteTracker(id); break;
+            case "adjust": {
+                double h; note = double.TryParse(Convert.ToString(m.ContainsKey("hours") ? m["hours"] : ""), NumberStyles.Float, CultureInfo.InvariantCulture, out h)
+                    ? play.AdjustTracker(id, h) : "Enter a number of hours.";
+                break;
+            }
+            default: return;
+        }
+        play.Save();
+        SendPlaytime(note, note.StartsWith("!") ? "warn" : "ok");
+    }
+
+    // ------------------------------------------------------------------ closing
+    void OnClosing(object sender, System.ComponentModel.CancelEventArgs e) {
+        if (proc != null && !proc.HasExited) {
+            if (MessageBox.Show(this, "The game is still running. Close Mi Launcher anyway? The game keeps running.", AppName, MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) { e.Cancel = true; return; }
+        }
+        timer.Stop();
+        if (lowered) SetBgPriority(ProcessPriorityClass.Normal);
+        wv.Dispose();
+    }
+}
+
+// Summary of the last session, read from VODKA's logs\play.log.
+static class Summary {
+    sealed class Info {
+        public DateTime Written; public double Minutes; public List<int> Fps = new List<int>();
+        public int? VramUsed, VramBudget; public int Errors; public bool Crash;
+    }
+
+    static Info Read(string logPath) {
+        if (!File.Exists(logPath)) return null;
+        string[] lines;
+        using (var fs = new FileStream(logPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+        using (var r = new StreamReader(fs, Encoding.UTF8)) lines = r.ReadToEnd().Split('\n');
+        var info = new Info { Written = File.GetLastWriteTime(logPath) };
+        var stamps = new List<DateTime>();
+        var perMin = new SortedDictionary<string, List<double>>(StringComparer.Ordinal);
+        var ansi = new Regex(@"\x1b\[[0-9;]*m");
+        var fpsRe = new Regex(@"larp_gpu::host: ([\d.]+) fps, .* (\d+) draws/frame");
+        var memRe = new Regex(@"card_mb=(\d+) budget_mb=(\d+)");
+        var stampRe = new Regex(@"^\d{4}-\d\d-\d\dT");
+        foreach (var raw in lines) {
+            string l = ansi.Replace(raw.TrimEnd('\r'), "");
+            if (stampRe.IsMatch(l) && l.Length >= 19) {
+                DateTime t; if (DateTime.TryParse(l.Substring(0, 19), CultureInfo.InvariantCulture, DateTimeStyles.None, out t)) stamps.Add(t);
+            }
+            var m = fpsRe.Match(l);
+            // only frames of real play: the shader-compiling screen draws a handful of objects
+            if (m.Success && int.Parse(m.Groups[2].Value) > 1000 && l.Length >= 16) {
+                string k = l.Substring(11, 5);
+                List<double> list; if (!perMin.TryGetValue(k, out list)) perMin[k] = list = new List<double>();
+                list.Add(double.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture));
+            }
+            m = memRe.Match(l);
+            if (m.Success) { int used = int.Parse(m.Groups[1].Value); if (info.VramUsed == null || used > info.VramUsed) { info.VramUsed = used; info.VramBudget = int.Parse(m.Groups[2].Value); } }
+            if (l.Contains(" ERROR ")) info.Errors++;
+            if (l.Contains("device removed") || l.Contains("host GPU failure")) info.Crash = true;
+        }
+        if (stamps.Count > 0) info.Minutes = Math.Round((stamps[stamps.Count - 1] - stamps[0]).TotalMinutes, 1);
+        foreach (var kv in perMin) info.Fps.Add((int)Math.Round(kv.Value.Average()));
+        return info;
+    }
+
+    public static Dictionary<string, object> Data(string logPath) {
+        var i = Read(logPath);
+        if (i == null) return null;
+        bool any = i.Fps.Count > 0;
+        return new Dictionary<string, object> {
+            { "Log", "play.log" }, { "Ended", i.Written.ToString("dd/MM HH:mm") }, { "Minutes", i.Minutes }, { "PlayMinutes", i.Fps.Count },
+            { "FpsAvg", any ? (object)(int)Math.Round(i.Fps.Average()) : null }, { "FpsMin", any ? (object)i.Fps.Min() : null }, { "FpsMax", any ? (object)i.Fps.Max() : null },
+            { "FpsList", i.Fps },
+            { "VramUsedGB", i.VramUsed.HasValue ? (object)Math.Round(i.VramUsed.Value / 1024.0, 1) : null },
+            { "VramBudGB", i.VramBudget.HasValue ? (object)Math.Round(i.VramBudget.Value / 1024.0, 1) : null },
+            { "Errors", i.Errors }, { "Failed", i.Errors }, { "NoRoom", 0 }, { "Resets", 0 }, { "GpuCrash", i.Crash },
+        };
+    }
+
+    public static string Text(string logPath) {
+        var i = Read(logPath);
+        if (i == null) return "No session log found yet.";
+        var sb = new StringBuilder();
+        sb.AppendLine("=============== MI LAUNCHER - LAST SESSION ===============");
+        sb.AppendLine(string.Format(CultureInfo.InvariantCulture, "Length:             {0} minutes ({1} of them playing)", i.Minutes, i.Fps.Count));
+        if (i.Fps.Count > 0) {
+            sb.AppendLine(string.Format("Real fps:           average {0}, lowest {1}, highest {2}  (about double on screen)", (int)Math.Round(i.Fps.Average()), i.Fps.Min(), i.Fps.Max()));
+            sb.AppendLine("fps minute by minute: " + string.Join(" ", i.Fps));
+        } else sb.AppendLine("No playing minutes yet (only the shader-compiling screen).");
+        if (i.VramUsed.HasValue) sb.AppendLine(string.Format(CultureInfo.InvariantCulture, "Peak VRAM:          {0:N1} / {1:N1} GB", i.VramUsed.Value / 1024.0, i.VramBudget.Value / 1024.0));
+        sb.AppendLine("Errors:             " + i.Errors);
+        if (i.Crash) sb.AppendLine("WARNING: the GPU froze during this session (device removed).");
+        sb.Append("========================================================");
+        return sb.ToString();
+    }
+}
+
+// Playtime kept by Mi Launcher in %LOCALAPPDATA%\Launcher\playtime.json: the total, time per save slot
+// (the slot the game wrote during a session gets that session) and custom counters the player names.
+sealed class Playtime {
+    string file;
+    public double Total;
+    public int Sessions;
+    public string Since = "";
+    public Dictionary<string, double> Saves = new Dictionary<string, double>();
+    public Dictionary<string, string> SaveSeen = new Dictionary<string, string>();
+    public List<Dictionary<string, object>> Trackers = new List<Dictionary<string, object>>();
+    static readonly JavaScriptSerializer J = new JavaScriptSerializer();
+
+    public static Playtime Load(string path) {
+        var p = new Playtime { file = path };
+        try {
+            var d = J.Deserialize<Dictionary<string, object>>(File.ReadAllText(path));
+            p.Total = Convert.ToDouble(d["Total"], CultureInfo.InvariantCulture);
+            p.Sessions = Convert.ToInt32(d["Sessions"]);
+            p.Since = Convert.ToString(d["Since"]);
+            foreach (var kv in (Dictionary<string, object>)d["Saves"]) p.Saves[kv.Key] = Convert.ToDouble(kv.Value, CultureInfo.InvariantCulture);
+            if (d.ContainsKey("SaveSeen")) foreach (var kv in (Dictionary<string, object>)d["SaveSeen"]) p.SaveSeen[kv.Key] = Convert.ToString(kv.Value);
+            foreach (var t in (System.Collections.ArrayList)d["Trackers"]) p.Trackers.Add((Dictionary<string, object>)t);
+        } catch { }
+        if (p.Since == "") p.Since = DateTime.Now.ToString("dd/MM/yyyy");
+        return p;
+    }
+    public void Save() {
+        try {
+            Directory.CreateDirectory(Path.GetDirectoryName(file));
+            string tmp = file + ".tmp";
+            File.WriteAllText(tmp, J.Serialize(new Dictionary<string, object> {
+                { "Total", Total }, { "Sessions", Sessions }, { "Since", Since }, { "Saves", Saves }, { "SaveSeen", SaveSeen }, { "Trackers", Trackers } }), new UTF8Encoding(false));
+            if (File.Exists(file)) File.Replace(tmp, file, null); else File.Move(tmp, file);
+        } catch { }
+    }
+
+    // Story save slots are the SARCnnnn containers; the one written during the session gets the time.
+    public void Record(DateTime start, DateTime end, string savesDir) {
+        double sec = Math.Max(0, (end - start).TotalSeconds);
+        if (sec < 5) return;
+        Total += sec; Sessions++;
+        string slot = null; DateTime newest = start.AddSeconds(-5);
+        try {
+            if (Directory.Exists(savesDir))
+                foreach (var d in Directory.EnumerateDirectories(savesDir, "SARC*", SearchOption.AllDirectories)) {
+                    string key = Path.GetFileName(d).Split('~')[0];
+                    if (!Regex.IsMatch(key, @"^SARC\d+$")) continue;
+                    foreach (var f in Directory.EnumerateFiles(d, "*", SearchOption.AllDirectories)) {
+                        var t = File.GetLastWriteTime(f);
+                        if (t > newest) { newest = t; slot = key; }
+                    }
+                }
+        } catch { }
+        if (slot != null) {
+            double v; Saves.TryGetValue(slot, out v); Saves[slot] = v + sec;
+            SaveSeen[slot] = end.ToString("dd/MM HH:mm");
+        }
+        foreach (var t in Trackers) if (t["Active"] is bool && (bool)t["Active"]) t["Sec"] = Convert.ToDouble(t["Sec"], CultureInfo.InvariantCulture) + sec;
+        Save();
+    }
+
+    Dictionary<string, object> Find(string id) { return Trackers.FirstOrDefault(t => Convert.ToString(t["Id"]) == id); }
+    public string AddTracker(string name) {
+        if (name.Length == 0) return "!Give the counter a name.";
+        if (Trackers.Count >= 12) return "!You can keep up to 12 counters.";
+        foreach (var t in Trackers) t["Active"] = false;
+        Trackers.Add(new Dictionary<string, object> { { "Id", Guid.NewGuid().ToString("N").Substring(0, 8) }, { "Name", name }, { "Sec", 0.0 }, { "Active", true }, { "Created", DateTime.Now.ToString("dd/MM/yyyy") } });
+        return "Counter “" + name + "” created and counting.";
+    }
+    public string UseTracker(string id) {
+        var x = Find(id); if (x == null) return "!Counter not found.";
+        bool was = x["Active"] is bool && (bool)x["Active"];
+        foreach (var t in Trackers) t["Active"] = false;
+        x["Active"] = !was;
+        return was ? "Paused “" + x["Name"] + "”." : "“" + x["Name"] + "” now counts your sessions.";
+    }
+    public string RenameTracker(string id, string name) {
+        var x = Find(id); if (x == null) return "!Counter not found.";
+        if (name.Length == 0) return "!Give the counter a name.";
+        x["Name"] = name; return "Renamed.";
+    }
+    public string ResetTracker(string id) { var x = Find(id); if (x == null) return "!Counter not found."; x["Sec"] = 0.0; return "“" + x["Name"] + "” set to zero."; }
+    public string DeleteTracker(string id) { var x = Find(id); if (x == null) return "!Counter not found."; Trackers.Remove(x); return "Counter removed."; }
+    public string AdjustTracker(string id, double hours) {
+        var x = Find(id); if (x == null) return "!Counter not found.";
+        if (hours < 0 || hours > 100000) return "!Enter between 0 and 100000 hours.";
+        x["Sec"] = hours * 3600; return "“" + x["Name"] + "” set to " + hours.ToString("0.##", CultureInfo.InvariantCulture) + " h.";
+    }
+
+    public Dictionary<string, object> ToMessage(double? liveSec) {
+        double live = liveSec ?? 0;
+        var saves = Saves.OrderByDescending(kv => SaveSeen.ContainsKey(kv.Key) ? DateTime.ParseExact(SaveSeen[kv.Key], "dd/MM HH:mm", CultureInfo.InvariantCulture) : DateTime.MinValue)
+            .Select(kv => (object)new Dictionary<string, object> {
+                { "Slot", kv.Key }, { "Sec", kv.Value }, { "Last", SaveSeen.ContainsKey(kv.Key) ? SaveSeen[kv.Key] : "" } }).ToList();
+        var trackers = Trackers.Select(t => (object)new Dictionary<string, object> {
+            { "Id", t["Id"] }, { "Name", t["Name"] }, { "Active", t["Active"] is bool && (bool)t["Active"] },
+            { "Sec", Convert.ToDouble(t["Sec"], CultureInfo.InvariantCulture) + ((t["Active"] is bool && (bool)t["Active"]) ? live : 0) },
+            { "Created", t.ContainsKey("Created") ? t["Created"] : "" } }).ToList();
+        return new Dictionary<string, object> {
+            { "total", Total + live }, { "sessions", Sessions }, { "since", Since }, { "live", liveSec.HasValue },
+            { "saves", saves }, { "trackers", trackers },
+        };
+    }
+}
+
+// Updates: the site lists the newest version in update.json. The package is a zip of Mi Launcher.exe and web\,
+// checked against the SHA-256 in update.json. A running program cannot be overwritten but can be renamed,
+// so the old files become *.old, the new ones go in place, the launcher restarts and the next start removes *.old.
+static class Updater {
+    // the site's own domain first; the Vercel address stays as a fallback and is where packages are kept,
+    // because launchers 1.2.0 accept packages only from there
+    static readonly string[] Sites = { "https://www.milauncher.click/", "https://mi-launcher.vercel.app/" };
+    static Dictionary<string, object> info;
+
+    static System.Net.WebClient Client() {
+        System.Net.ServicePointManager.SecurityProtocol = System.Net.SecurityProtocolType.Tls12;
+        var w = new System.Net.WebClient(); w.Headers["User-Agent"] = "MiLauncher"; w.Headers["Cache-Control"] = "no-cache";
+        return w;
+    }
+    public static Dictionary<string, object> Check() {
+        try {
+            if (Environment.GetEnvironmentVariable("MIL_NO_UPDATE") == "1") return null;
+            string test = Environment.GetEnvironmentVariable("MIL_UPDATE_URL"), text = null;
+            foreach (var url in test != null ? new[] { test } : Sites.Select(x => x + "update.json").ToArray()) {
+                try { using (var w = Client()) text = w.DownloadString(url + "?t=" + DateTime.Now.Ticks); break; } catch { }
+            }
+            if (text == null) return null;
+            var d = new JavaScriptSerializer().Deserialize<Dictionary<string, object>>(text);
+            var latest = new Version(Convert.ToString(d["version"]));
+            if (latest <= Assembly.GetExecutingAssembly().GetName().Version) return null;
+            string zip = Convert.ToString(d["url"]);
+            if (!Sites.Any(x => zip.StartsWith(x)) && !zip.StartsWith("https://milauncher.click/") && test == null) return null;   // only from our own site
+            info = d;
+            return new Dictionary<string, object> { { "type", "update" }, { "state", "available" },
+                { "version", latest.ToString(3) }, { "notes", d.ContainsKey("notes") ? Convert.ToString(d["notes"]) : "" } };
+        } catch { return null; }
+    }
+
+    // returns null when done, otherwise the reason it stopped (nothing is changed then)
+    public static string Install() {
+        if (info == null) return "No update found.";
+        string tmp = Path.Combine(Path.GetTempPath(), "MiLauncherUpdate"), pkg = tmp + ".zip";
+        try {
+            if (Directory.Exists(tmp)) Directory.Delete(tmp, true);
+            using (var w = Client()) w.DownloadFile(Convert.ToString(info["url"]), pkg);
+            string sum; using (var sha = System.Security.Cryptography.SHA256.Create()) using (var f = File.OpenRead(pkg))
+                sum = BitConverter.ToString(sha.ComputeHash(f)).Replace("-", "").ToLowerInvariant();
+            if (sum != Convert.ToString(info["sha256"]).ToLowerInvariant()) return "The download did not match. Try again later.";
+            using (var z = ZipFile.OpenRead(pkg)) {
+                foreach (var e in z.Entries) {
+                    string n = e.FullName.Replace('\\', '/');
+                    if (n.Contains("..") || !(n == "Mi Launcher.exe" || n.StartsWith("web/"))) return "The update package is not valid.";
+                }
+                z.ExtractToDirectory(tmp);
+            }
+            if (!File.Exists(Path.Combine(tmp, "Mi Launcher.exe")) || !Directory.Exists(Path.Combine(tmp, "web"))) return "The update package is not valid.";
+        } catch (Exception ex) { return "Could not download the update: " + ex.Message; }
+        finally { try { File.Delete(pkg); } catch { } }
+
+        string b = Program.Base, exe = Path.Combine(b, "Mi Launcher.exe"), web = Path.Combine(b, "web");
+        try {
+            TryClean();
+            File.Move(exe, exe + ".old");
+            if (Directory.Exists(web)) Directory.Move(web, web + ".old");
+        } catch (Exception ex) {
+            try { if (!File.Exists(exe) && File.Exists(exe + ".old")) File.Move(exe + ".old", exe); } catch { }
+            return "Could not replace the files: " + ex.Message;
+        }
+        try {
+            File.Copy(Path.Combine(tmp, "Mi Launcher.exe"), exe);
+            Directory.Move(Path.Combine(tmp, "web"), web);
+            return null;
+        } catch (Exception ex) {   // put the old version back
+            try { if (File.Exists(exe)) File.Delete(exe); File.Move(exe + ".old", exe); } catch { }
+            try { if (Directory.Exists(web)) Directory.Delete(web, true); Directory.Move(web + ".old", web); } catch { }
+            return "Could not install the update: " + ex.Message;
+        }
+    }
+    // the old program may still be closing: try for a few seconds in the background
+    public static void CleanUp() {
+        Task.Run(() => { for (int i = 0; i < 20 && (File.Exists(Path.Combine(Program.Base, "Mi Launcher.exe.old")) || Directory.Exists(Path.Combine(Program.Base, "web.old"))); i++) { TryClean(); System.Threading.Thread.Sleep(500); } });
+    }
+    static void TryClean() {
+        string b = Program.Base;
+        try { File.Delete(Path.Combine(b, "Mi Launcher.exe.old")); } catch { }
+        try { if (Directory.Exists(Path.Combine(b, "web.old"))) Directory.Delete(Path.Combine(b, "web.old"), true); } catch { }
+    }
+}
