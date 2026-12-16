@@ -27,8 +27,8 @@ using Microsoft.Web.WebView2.Wpf;
 [assembly: AssemblyDescription("Mi Launcher")]
 [assembly: AssemblyCompany("Mi Launcher")]
 [assembly: AssemblyCopyright("Mi Launcher")]
-[assembly: AssemblyFileVersion("1.3.2.0")]
-[assembly: AssemblyVersion("1.3.2.0")]
+[assembly: AssemblyFileVersion("1.3.3.0")]
+[assembly: AssemblyVersion("1.3.3.0")]
 
 static class Program {
     public static readonly string Base = AppDomain.CurrentDomain.BaseDirectory;
@@ -95,6 +95,7 @@ sealed class Launcher : Window {
         vodkaCache = Get(cfg, "VodkaCache") ?? Path.Combine(vodkaDir, "cache");
         vodkaExe = Path.Combine(vodkaDir, "vodka.exe");
         vodkaLog = Path.Combine(vodkaDir, @"logs\play.log");
+        Updater.EngineDir = vodkaDir;
         appIcon = Get(cfg, "AppIcon");
         if (appIcon == null || !File.Exists(appIcon)) appIcon = Path.Combine(b, "mi-launcher.ico");
         setDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Launcher");
@@ -230,6 +231,7 @@ sealed class Launcher : Window {
                     { "type", "settings" }, { "busy", proc != null },
                     { "settings", new Dictionary<string, object> { { "LowBg", Flag(choice["LowBg"]) }, { "SkipIntro", Flag(choice["SkipIntro"]) }, { "AskBefore", Flag(choice["AskBefore"]) } } },
                     { "version", Assembly.GetExecutingAssembly().GetName().Version.ToString(3) },
+                    { "engineVersion", Updater.EngineVersion().Major > 0 || Updater.EngineVersion().Minor > 0 ? Updater.EngineVersion().ToString(3) : "" },
                 });
                 break;
             case "checkupdate":
@@ -686,17 +688,32 @@ sealed class Playtime {
 // Updates: the site lists the newest version in update.json. The package is a zip of Mi Launcher.exe and web\,
 // checked against the SHA-256 in update.json. A running program cannot be overwritten but can be renamed,
 // so the old files become *.old, the new ones go in place, the launcher restarts and the next start removes *.old.
+// update.json can also name an engine package (VODKA built from source: vodka.exe, shader-replace\, LICENSE,
+// SOURCE.txt), with its own SHA-256. It replaces only those files in the engine folder: the graphics libraries,
+// logs, settings, saves and shader cache stay. Launchers before 1.3.3 ignore the "engine" entry.
 static class Updater {
     // the site's own domain first; the Vercel address stays as a fallback and is where packages are kept,
     // because launchers 1.2.0 accept packages only from there
     static readonly string[] Sites = { "https://www.milauncher.click/", "https://mi-launcher.vercel.app/" };
-    static Dictionary<string, object> info;
+    static Dictionary<string, object> info, engine;
+    public static string EngineDir;   // set by the launcher window
 
     static System.Net.WebClient Client() {
         System.Net.ServicePointManager.SecurityProtocol = System.Net.SecurityProtocolType.Tls12;
         var w = new System.Net.WebClient(); w.Headers["User-Agent"] = "MiLauncher"; w.Headers["Cache-Control"] = "no-cache";
         return w;
     }
+    static bool OurSite(string url) { return Sites.Any(x => url.StartsWith(x)) || url.StartsWith("https://milauncher.click/"); }
+
+    // the engine version, from the first line of SOURCE.txt ("VODKA v0.7.6 ..."); 0.0.0 when it cannot be read
+    public static Version EngineVersion() {
+        try {
+            var m = Regex.Match(File.ReadLines(Path.Combine(EngineDir, "SOURCE.txt")).First(), @"VODKA v(\d+\.\d+\.\d+)");
+            if (m.Success) return new Version(m.Groups[1].Value);
+        } catch { }
+        return new Version(0, 0, 0);
+    }
+
     public static Dictionary<string, object> Check() {
         try {
             if (Environment.GetEnvironmentVariable("MIL_NO_UPDATE") == "1") return null;
@@ -706,36 +723,98 @@ static class Updater {
             }
             if (text == null) return null;
             var d = new JavaScriptSerializer().Deserialize<Dictionary<string, object>>(text);
+            info = null; engine = null;
             var latest = new Version(Convert.ToString(d["version"]));
-            if (latest <= Assembly.GetExecutingAssembly().GetName().Version) return null;
             string zip = Convert.ToString(d["url"]);
-            if (!Sites.Any(x => zip.StartsWith(x)) && !zip.StartsWith("https://milauncher.click/") && test == null) return null;   // only from our own site
-            info = d;
-            return new Dictionary<string, object> { { "type", "update" }, { "state", "available" },
-                { "version", latest.ToString(3) }, { "notes", d.ContainsKey("notes") ? Convert.ToString(d["notes"]) : "" } };
+            if (latest > Assembly.GetExecutingAssembly().GetName().Version && (OurSite(zip) || test != null)) info = d;
+            var e = d.ContainsKey("engine") ? d["engine"] as Dictionary<string, object> : null;
+            if (e != null && EngineDir != null && File.Exists(Path.Combine(EngineDir, "vodka.exe"))
+                && new Version(Convert.ToString(e["version"])) > EngineVersion() && (OurSite(Convert.ToString(e["url"])) || test != null)) engine = e;
+            if (info == null && engine == null) return null;
+            var r = new Dictionary<string, object> { { "type", "update" }, { "state", "available" },
+                { "version", (info != null ? latest : Assembly.GetExecutingAssembly().GetName().Version).ToString(3) },
+                { "launcher", info != null },
+                { "notes", info != null && d.ContainsKey("notes") ? Convert.ToString(d["notes"]) : "" } };
+            if (engine != null) {
+                r["engine"] = Convert.ToString(engine["version"]);
+                if (info == null) r["notes"] = engine.ContainsKey("notes") ? Convert.ToString(engine["notes"]) : "";
+            }
+            return r;
         } catch { return null; }
+    }
+
+    static string Fetch(Dictionary<string, object> what, string tmp, Func<string, bool> allowed, string[] required) {
+        string pkg = tmp + ".zip";
+        try {
+            if (Directory.Exists(tmp)) Directory.Delete(tmp, true);
+            using (var w = Client()) w.DownloadFile(Convert.ToString(what["url"]), pkg);
+            string sum; using (var sha = System.Security.Cryptography.SHA256.Create()) using (var f = File.OpenRead(pkg))
+                sum = BitConverter.ToString(sha.ComputeHash(f)).Replace("-", "").ToLowerInvariant();
+            if (sum != Convert.ToString(what["sha256"]).ToLowerInvariant()) return "The download did not match. Try again later.";
+            using (var z = ZipFile.OpenRead(pkg)) {
+                foreach (var e in z.Entries) {
+                    string n = e.FullName.Replace('\\', '/');
+                    if (n.Contains("..") || n.StartsWith("/") || n.Contains(":") || !allowed(n)) return "The update package is not valid.";
+                }
+                z.ExtractToDirectory(tmp);
+            }
+            foreach (var r in required) if (!File.Exists(Path.Combine(tmp, r)) && !Directory.Exists(Path.Combine(tmp, r))) return "The update package is not valid.";
+            return null;
+        } catch (Exception ex) { return "Could not download the update: " + ex.Message; }
+        finally { try { File.Delete(pkg); } catch { } }
     }
 
     // returns null when done, otherwise the reason it stopped (nothing is changed then)
     public static string Install() {
-        if (info == null) return "No update found.";
-        string tmp = Path.Combine(Path.GetTempPath(), "MiLauncherUpdate"), pkg = tmp + ".zip";
+        if (info == null && engine == null) return "No update found.";
+        if (engine != null) {
+            string err = InstallEngine();
+            if (err != null) return err;
+            engine = null;
+        }
+        return info == null ? null : InstallLauncher();
+    }
+
+    static string InstallEngine() {
+        if (Process.GetProcessesByName("vodka").Length > 0) return "Close the game first.";
+        string tmp = Path.Combine(EngineDir, "update.tmp");   // same drive as the engine, so folders can be moved
+        string err = Fetch(engine, tmp, n => n == "vodka.exe" || n == "LICENSE" || n == "SOURCE.txt" || n.StartsWith("shader-replace/"),
+            new[] { "vodka.exe", "SOURCE.txt", "shader-replace" });
+        if (err != null) return err;
+        string[] names = { "vodka.exe", "LICENSE", "SOURCE.txt", "shader-replace" };
+        var moved = new List<string>();
         try {
-            if (Directory.Exists(tmp)) Directory.Delete(tmp, true);
-            using (var w = Client()) w.DownloadFile(Convert.ToString(info["url"]), pkg);
-            string sum; using (var sha = System.Security.Cryptography.SHA256.Create()) using (var f = File.OpenRead(pkg))
-                sum = BitConverter.ToString(sha.ComputeHash(f)).Replace("-", "").ToLowerInvariant();
-            if (sum != Convert.ToString(info["sha256"]).ToLowerInvariant()) return "The download did not match. Try again later.";
-            using (var z = ZipFile.OpenRead(pkg)) {
-                foreach (var e in z.Entries) {
-                    string n = e.FullName.Replace('\\', '/');
-                    if (n.Contains("..") || !(n == "Mi Launcher.exe" || n.StartsWith("web/"))) return "The update package is not valid.";
-                }
-                z.ExtractToDirectory(tmp);
+            foreach (var n in names) {   // old files aside first, so a failure can put them back
+                string p = Path.Combine(EngineDir, n), o = p + ".old";
+                if (File.Exists(o)) File.Delete(o); if (Directory.Exists(o)) Directory.Delete(o, true);
+                if (File.Exists(p)) { File.Move(p, o); moved.Add(n); }
+                else if (Directory.Exists(p)) { Directory.Move(p, o); moved.Add(n); }
             }
-            if (!File.Exists(Path.Combine(tmp, "Mi Launcher.exe")) || !Directory.Exists(Path.Combine(tmp, "web"))) return "The update package is not valid.";
-        } catch (Exception ex) { return "Could not download the update: " + ex.Message; }
-        finally { try { File.Delete(pkg); } catch { } }
+            foreach (var n in names) {
+                string from = Path.Combine(tmp, n), to = Path.Combine(EngineDir, n);
+                if (File.Exists(from)) File.Move(from, to); else if (Directory.Exists(from)) Directory.Move(from, to);
+            }
+        } catch (Exception ex) {
+            foreach (var n in names) {
+                string p = Path.Combine(EngineDir, n), o = p + ".old";
+                if (!moved.Contains(n)) continue;
+                try { if (File.Exists(p)) File.Delete(p); if (Directory.Exists(p)) Directory.Delete(p, true);
+                      if (File.Exists(o)) File.Move(o, p); else if (Directory.Exists(o)) Directory.Move(o, p); } catch { }
+            }
+            return "Could not install the engine update: " + ex.Message;
+        }
+        foreach (var n in names) {
+            string o = Path.Combine(EngineDir, n) + ".old";
+            try { if (File.Exists(o)) File.Delete(o); if (Directory.Exists(o)) Directory.Delete(o, true); } catch { }
+        }
+        try { Directory.Delete(tmp, true); } catch { }
+        return null;
+    }
+
+    static string InstallLauncher() {
+        string tmp = Path.Combine(Path.GetTempPath(), "MiLauncherUpdate");
+        string err = Fetch(info, tmp, n => n == "Mi Launcher.exe" || n.StartsWith("web/"), new[] { "Mi Launcher.exe", "web" });
+        if (err != null) return err;
 
         string b = Program.Base, exe = Path.Combine(b, "Mi Launcher.exe"), web = Path.Combine(b, "web");
         try {
@@ -749,6 +828,11 @@ static class Updater {
         try {
             File.Copy(Path.Combine(tmp, "Mi Launcher.exe"), exe);
             Directory.Move(Path.Combine(tmp, "web"), web);
+            try {   // keep the version in Windows' Installed apps list current
+                using (var k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Uninstall\MiLauncher", true))
+                    if (k != null && string.Equals(Convert.ToString(k.GetValue("InstallLocation")).TrimEnd('\\'), b.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase))
+                        k.SetValue("DisplayVersion", Convert.ToString(info["version"]));
+            } catch { }
             return null;
         } catch (Exception ex) {   // put the old version back
             try { if (File.Exists(exe)) File.Delete(exe); File.Move(exe + ".old", exe); } catch { }

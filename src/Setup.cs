@@ -332,7 +332,7 @@ class SetupForm : Form {
         using (var k = Registry.CurrentUser.CreateSubKey(Program.UninstallKey)) {
             k.SetValue("DisplayName", "Mi Launcher");
             k.SetValue("DisplayIcon", exe);
-            k.SetValue("DisplayVersion", "1.0");
+            k.SetValue("DisplayVersion", System.Reflection.AssemblyName.GetAssemblyName(exe).Version.ToString(3));
             k.SetValue("Publisher", "Mi Launcher");
             k.SetValue("InstallLocation", dir);
             k.SetValue("UninstallString", "\"" + Path.Combine(dir, "Uninstall.exe") + "\" /uninstall");
@@ -397,7 +397,7 @@ static class Uninstall {
 }
 
 // The graphics libraries VODKA needs, downloaded from their publishers and checked against pinned
-// SHA-256 values (the same list and values as VODKA v0.7.2's scripts/get-runtimes.ps1). A file is
+// SHA-256 values (the same list and values as VODKA v0.7.6's scripts/get-runtimes.ps1, unchanged since v0.7.2). A file is
 // only put in place after its hash matches; nothing else is downloaded or run.
 static class Runtimes {
     sealed class F { public string Name, Sha, Source; public F(string n, string h, string src = null) { Name = n; Sha = h.ToUpperInvariant(); Source = src ?? n; } }

@@ -223,9 +223,9 @@ document.querySelectorAll('.snav [data-pane]').forEach((b) => { b.onclick = () =
 $('u-check').onclick = () => { $('u-check').disabled = true; $('u-state').textContent = 'Checking…'; send({ cmd: 'checkupdate' }); };
 function showSettings(m) {
   paintLaunch();
-  $('u-sub').textContent = 'Version ' + (m.version || '—');
+  $('u-sub').textContent = 'Version ' + (m.version || '—') + (m.engineVersion ? ' · VODKA ' + m.engineVersion : '');
   document.querySelectorAll('#setsheet [data-opt]').forEach((c) => { c.checked = !!m.settings[c.dataset.opt]; c.disabled = !!m.busy; });
-  $('about').textContent = `Version ${m.version || ''}`.trim();
+  $('about').textContent = (`Version ${m.version || ''}`.trim() + (m.engineVersion ? ` · VODKA ${m.engineVersion}` : ''));
   $('setsheet').hidden = false;
 }
 document.querySelectorAll('#setsheet [data-opt]').forEach((c) => { c.onchange = () => { settings[c.dataset.opt] = c.checked; send({ cmd: 'set', key: c.dataset.opt, value: c.checked }); }; });
@@ -276,10 +276,12 @@ $('datasheet').addEventListener('click', (e) => { if (e.target.id === 'datasheet
 function showUpdate(m) {
   $('u-check').disabled = false;
   if (m.state === 'none') { $('u-state').textContent = 'You\u2019re up to date'; return; }
-  if (m.state === 'available') { $('u-state').textContent = `Version ${m.version} is available`; $('s-dot').hidden = false; }
+  // an engine-only update keeps the launcher's version: name the engine instead
+  const what = m.launcher === false && m.engine ? `engine ${m.engine}` : m.version;
+  if (m.state === 'available') { $('u-state').textContent = m.launcher === false && m.engine ? `VODKA ${m.engine} is available` : `Version ${m.version} is available`; $('s-dot').hidden = false; }
   const b = $('upd'), t = $('upd-text');
   b.hidden = false; b.className = 'upd ' + m.state;
-  if (m.state === 'available') { t.textContent = `Update to ${m.version}`; b.title = m.notes || ''; b.disabled = false; }
+  if (m.state === 'available') { t.textContent = `Update to ${what}`; b.title = m.notes || ''; b.disabled = false; }
   else if (m.state === 'working') { t.textContent = 'Updating…'; b.disabled = true; }
   else if (m.state === 'error') { t.textContent = 'Update failed · retry'; b.title = m.note || ''; b.disabled = false; }
 }

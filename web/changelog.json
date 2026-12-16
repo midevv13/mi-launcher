@@ -1,5 +1,13 @@
 [
  {
+  "version": "1.3.3",
+  "date": "2026-12-16",
+  "title": "VODKA engine updated to 0.7.6 (fewer freezes while driving, faster texture streaming, stability fixes). Mi Launcher now updates the engine too, keeping your saves, settings and shader cache.",
+  "changes": [
+   "VODKA engine updated to 0.7.6 (fewer freezes while driving, faster texture streaming, stability fixes). Mi Launcher now updates the engine too, keeping your saves, settings and shader cache."
+  ]
+ },
+ {
   "version": "1.3.2",
   "date": "2026-12-14",
   "title": "Graphite look",
