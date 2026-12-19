@@ -1,5 +1,13 @@
 [
  {
+  "version": "1.3.4",
+  "date": "2026-12-19",
+  "title": "VODKA engine updated to 0.8.1: lower CPU and video memory use, ray-traced reflection and lighting fixes, better stability. The first start after the update prepares the shaders once and takes longer.",
+  "changes": [
+   "VODKA engine updated to 0.8.1: lower CPU and video memory use, ray-traced reflection and lighting fixes, better stability. The first start after the update prepares the shaders once and takes longer."
+  ]
+ },
+ {
   "version": "1.3.3",
   "date": "2026-12-16",
   "title": "VODKA engine updated to 0.7.6 (fewer freezes while driving, faster texture streaming, stability fixes). Mi Launcher now updates the engine too, keeping your saves, settings and shader cache.",
