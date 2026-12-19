@@ -55,12 +55,12 @@ The overlay ships in the engine build that comes with the launcher. Its source i
 
 | Feature | What you get |
 | --- | --- |
-| 🎛️ **Launch options** | DLSS or FSR, frame generation, an on-screen FPS counter and NVIDIA Reflex, chosen right before you play |
-| 📈 **Session details** | Frame rate per minute, lowest and highest, VRAM use and GPU health after every session |
-| ⏱️ **Playtime** | Total time, time per save slot, and your own named counters |
-| 💾 **Save backups** | Back up and restore saves, reset the story or settings, clear the shader cache. Every action asks first |
-| 🔄 **One-click updates** | Updates the launcher and the engine: downloads, checks the SHA-256 and restarts by itself |
-| ⚡ **Light and quick** | Opens in under a second. Installs per user, no admin rights, official signed libraries only |
+| **Launch options** | DLSS or FSR, frame generation, an on-screen FPS counter and NVIDIA Reflex, chosen right before you play |
+| **Session details** | Frame rate per minute, lowest and highest, VRAM use and GPU health after every session |
+| **Playtime** | Total time, time per save slot, and your own named counters |
+| **Save backups** | Back up and restore saves, reset the story or settings, clear the shader cache. Every action asks first |
+| **One-click updates** | Updates the launcher and the engine: downloads, checks the SHA-256 and restarts by itself |
+| **Light and quick** | Opens in under a second. Installs per user, no admin rights, official signed libraries only |
 
 ## Get started
 
