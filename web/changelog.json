@@ -1,27 +1,105 @@
 [
  {
+  "version": "1.3.6",
+  "date": "2026-12-19",
+  "title": "New look, Discord status, background slideshow",
+  "changes": [
+   "Cleaner look in the style of the website, with a short What's new and Read more",
+   "Show on Discord: friends see Playing Mi Launcher with buttons to the website and GitHub",
+   "Faster and lighter: panels open at once, smaller files, less work while you play"
+  ],
+  "engine": "0.8.1.1",
+  "details": {
+   "New": [
+    "Show on Discord: your Discord status says Playing Mi Launcher, how long, and while you play the resolution, frame rate and upscaler. Friends see buttons to the website and to GitHub. Turn it off in Settings, General.",
+    "The background is a slideshow that changes picture every 9 seconds with a slow fade. The dots at the top pick a picture, and it pauses while you play.",
+    "Session, Playtime and Data open as a panel right under the top bar. The open one is marked, and clicking it again closes it."
+   ],
+   "Improved": [
+    "A new look in the style of the website: darker glass panels, thin lines, the launcher blue for titles and choices, outlined buttons.",
+    "Before you play is redesigned, with an icon for each option, a clearer Recommended label and a switch for Ask every time.",
+    "What's new shows the last three versions in short, with Read more opening the full changelog on milauncher.click.",
+    "Thin rounded scrollbars everywhere."
+   ],
+   "Fixed": [
+    "Opening Session or Data the first time no longer freezes the launcher for a moment: folder sizes and the log are read in the background."
+   ],
+   "Notes": [
+    "Lighter: the page is half the size, the background no longer animates all the time, and while the game runs the launcher turns off its blur effects and gives memory back."
+   ]
+  }
+ },
+ {
   "version": "1.3.5",
   "date": "2026-12-19",
-  "title": "The F9 and F10 overlays now look like Mi Launcher. Hold F9 and press the arrow keys to move the FPS panel to another corner; the position is kept. Engine: VODKA 0.8.1 with these changes (0.8.1.1).",
+  "title": "New in-game overlays, move the FPS panel",
   "changes": [
-   "The F9 and F10 overlays now look like Mi Launcher. Hold F9 and press the arrow keys to move the FPS panel to another corner; the position is kept. Engine: VODKA 0.8.1 with these changes (0.8.1.1)."
-  ]
+   "The F9 and F10 overlays now look like Mi Launcher.",
+   "Hold F9 and press the arrow keys to move the FPS panel to another corner. The position is kept.",
+   "Engine: VODKA 0.8.1 with these changes (0.8.1.1)."
+  ],
+  "engine": "0.8.1.1",
+  "details": {
+   "New": [
+    "The F9 performance panel and the F10 settings menu are redrawn in the Mi Launcher look: graphite panels, launcher blue, the Inter font and the Mi mark.",
+    "Hold F9 and press an arrow key to move the performance panel: left and right pick the side, up and down pick top or bottom.",
+    "The panel position is saved and used again next time. F9 on its own still shows and hides the panel."
+   ],
+   "Improved": [
+    "Text in the overlay is sized to fit every panel without being cut.",
+    "The launcher understands four-part engine versions such as 0.8.1.1."
+   ],
+   "Notes": [
+    "The overlay is part of the engine build that comes with the launcher. Its source is published at github.com/midevv13/vodka (branch mi-overlay, GPL-3.0)."
+   ]
+  }
  },
  {
   "version": "1.3.4",
   "date": "2026-12-19",
-  "title": "VODKA engine updated to 0.8.1: lower CPU and video memory use, ray-traced reflection and lighting fixes, better stability. The first start after the update prepares the shaders once and takes longer.",
+  "title": "VODKA engine 0.8.1",
   "changes": [
-   "VODKA engine updated to 0.8.1: lower CPU and video memory use, ray-traced reflection and lighting fixes, better stability. The first start after the update prepares the shaders once and takes longer."
-  ]
+   "Lower CPU and video memory use.",
+   "Ray-traced reflection and lighting fixes, better stability.",
+   "The first start after the update prepares the shaders once and takes longer."
+  ],
+  "engine": "0.8.1",
+  "details": {
+   "Improved": [
+    "Engine updated from VODKA 0.7.6 to 0.8.1: lower CPU and video memory use.",
+    "Ray-traced reflections and lighting look right in more places, and the game is more stable.",
+    "The launcher and the engine update together in one click."
+   ],
+   "Notes": [
+    "The first start after this update prepares the shaders once, so it takes longer than usual."
+   ]
+  }
  },
  {
   "version": "1.3.3",
   "date": "2026-12-16",
-  "title": "VODKA engine updated to 0.7.6 (fewer freezes while driving, faster texture streaming, stability fixes). Mi Launcher now updates the engine too, keeping your saves, settings and shader cache.",
+  "title": "VODKA engine 0.7.6, engine updates",
   "changes": [
-   "VODKA engine updated to 0.7.6 (fewer freezes while driving, faster texture streaming, stability fixes). Mi Launcher now updates the engine too, keeping your saves, settings and shader cache."
-  ]
+   "Fewer freezes while driving, faster texture streaming, stability fixes.",
+   "Mi Launcher now updates the engine too, keeping your saves, settings and shader cache."
+  ],
+  "engine": "0.7.6",
+  "details": {
+   "New": [
+    "Mi Launcher can now update the engine as well as itself. Each package is checked against its SHA-256 before it is installed.",
+    "The old engine files are kept until the new ones are in place, and put back if anything goes wrong."
+   ],
+   "Improved": [
+    "Engine VODKA 0.7.6: fewer freezes while driving, faster texture streaming, stability fixes.",
+    "Settings show the engine version next to the launcher version."
+   ],
+   "Fixed": [
+    "The installer now removes old shader files before adding new ones."
+   ],
+   "Notes": [
+    "Saves, settings, logs and the shader cache are kept during updates."
+   ]
+  }
  },
  {
   "version": "1.3.2",
@@ -31,7 +109,16 @@
    "Launcher panels, menus and windows use the same soft graphite grey as the website",
    "Cleaner buttons and selectors across the launcher",
    "Releases with the installer are now also on GitHub"
-  ]
+  ],
+  "details": {
+   "Improved": [
+    "Launcher panels, menus and windows use the same soft graphite grey as the website.",
+    "Cleaner buttons and selectors across the launcher."
+   ],
+   "New": [
+    "Every release, with its installer and checksum, is also published on GitHub."
+   ]
+  }
  },
  {
   "version": "1.3.1",
@@ -42,7 +129,17 @@
    "Graphics options can now be changed from Settings too",
    "Check for updates by hand, with the changelog next to it",
    "Mi Launcher is now open source (MIT)"
-  ]
+  ],
+  "details": {
+   "New": [
+    "Settings rebuilt in four sections: General, Graphics, Updates and About.",
+    "Check for updates by hand, with the changelog next to it.",
+    "Mi Launcher is open source under the MIT license."
+   ],
+   "Improved": [
+    "Graphics options can be changed from Settings as well as before Play."
+   ]
+  }
  },
  {
   "version": "1.3.0",
@@ -52,7 +149,16 @@
    "Refreshed main screen: launch options shown under the title, calmer panels",
    "What's new list inside the launcher (Settings)",
    "New website at milauncher.click with this changelog"
-  ]
+  ],
+  "details": {
+   "Improved": [
+    "Refreshed main screen: launch options under the title and calmer panels."
+   ],
+   "New": [
+    "What’s new list inside the launcher, in Settings.",
+    "New website at milauncher.click with the changelog."
+   ]
+  }
  },
  {
   "version": "1.2.1",
@@ -61,7 +167,13 @@
   "changes": [
    "The launcher now links to milauncher.click",
    "Update checks try the new domain first"
-  ]
+  ],
+  "details": {
+   "Improved": [
+    "The launcher links to the new address, milauncher.click.",
+    "Update checks try the new domain first and fall back to the old one."
+   ]
+  }
  },
  {
   "version": "1.2.0",
@@ -71,7 +183,16 @@
    "Update button appears when a new version is out: download, check, install and restart on its own",
    "Launch options before Play: DLSS or FSR, frame generation (2x recommended), FPS on screen, NVIDIA Reflex",
    "Session, Playtime and Data in one side panel with tabs"
-  ]
+  ],
+  "details": {
+   "New": [
+    "An Update button appears when a new version is out. It downloads, checks, installs and restarts on its own.",
+    "Launch options before Play: DLSS or FSR, frame generation (2x recommended), FPS on screen and NVIDIA Reflex."
+   ],
+   "Improved": [
+    "Session, Playtime and Data share one side panel with tabs."
+   ]
+  }
  },
  {
   "version": "1.1.0",
@@ -82,7 +203,17 @@
    "Game data: back up and load saves, reset story or settings, clear the shader cache, all with a confirm step",
    "Session details with frame rate per minute, VRAM and GPU health",
    "Rewritten as a native program: opens in under a second, no scripts"
-  ]
+  ],
+  "details": {
+   "New": [
+    "Playtime: total time, time per save slot and custom named counters.",
+    "Game data: back up and load saves, reset the story or settings, clear the shader cache. Every action asks first.",
+    "Session details with frame rate per minute, VRAM and GPU health."
+   ],
+   "Improved": [
+    "Rewritten as a native Windows program: it opens in under a second and runs no scripts."
+   ]
+  }
  },
  {
   "version": "1.0.0",
@@ -91,6 +222,12 @@
   "changes": [
    "Pick resolution, frame rate and console, then press Play",
    "Classic Windows installer, no admin rights needed"
-  ]
+  ],
+  "details": {
+   "New": [
+    "Pick resolution, frame rate and console, then press Play.",
+    "Classic Windows installer that needs no admin rights."
+   ]
+  }
  }
 ]

@@ -8,7 +8,8 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<div class="art" aria-hidden="true"></div>
+<div class="art" id="art" aria-hidden="true"></div>
+<div class="dots" id="dots"></div>
 <div class="shade" aria-hidden="true"></div>
 
 <header class="nav">
@@ -84,7 +85,7 @@
 
 <div class="sheet drawer" id="sheet" hidden>
   <div class="sheet-card det-card" role="dialog" aria-modal="true">
-    <div class="dhead"><div class="tabs"><button class="tab on" data-cmd="details">Session</button><button class="tab" data-cmd="playtime">Playtime</button><button class="tab" data-cmd="data">Data</button></div><button class="close" id="close" data-close aria-label="Close"><svg viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
+    <div class="dhead"><h3 class="dname">Session</h3><button class="close" id="close" data-close aria-label="Close"><svg viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
     <div class="dtitle"><h3>Last session</h3><p class="sub" id="det-sub">No session yet</p></div>
     <div class="det-body" id="det-body">
       <div class="big"><b id="t-avg">—</b><span>fps average</span></div>
@@ -129,6 +130,7 @@
           <label class="srow"><span class="stx"><b>Lower background apps</b><small>Discord, Spotify, browsers and other launchers get low priority during a session.</small></span><input type="checkbox" class="switch" data-opt="LowBg"></label>
           <label class="srow"><span class="stx"><b>Skip intro videos</b><small>Go straight to the game when it starts.</small></span><input type="checkbox" class="switch" data-opt="SkipIntro"></label>
           <label class="srow"><span class="stx"><b>Ask before every Play</b><small>Show the graphics options each time you press Play.</small></span><input type="checkbox" class="switch" data-opt="AskBefore"></label>
+          <label class="srow"><span class="stx"><b>Show on Discord</b><small>Friends see “Playing Mi Launcher”, how long, and buttons to the website and GitHub.</small></span><input type="checkbox" class="switch" data-opt="Discord"></label>
         </div>
       </section>
       <section class="spane" data-pane="graphics" hidden>
@@ -166,7 +168,7 @@
 
 <div class="sheet drawer" id="ptsheet" hidden>
   <div class="sheet-card pt-card" role="dialog" aria-modal="true">
-    <div class="dhead"><div class="tabs"><button class="tab" data-cmd="details">Session</button><button class="tab on" data-cmd="playtime">Playtime</button><button class="tab" data-cmd="data">Data</button></div><button class="close" data-close aria-label="Close"><svg viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
+    <div class="dhead"><h3 class="dname">Playtime</h3><button class="close" data-close aria-label="Close"><svg viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
     <div class="dbody pt-body">
       <div class="big"><b id="pt-total">0m</b><span id="pt-meta">No sessions yet</span></div>
 
@@ -186,7 +188,7 @@
 
 <div class="sheet drawer" id="datasheet" hidden>
   <div class="sheet-card data-card" role="dialog" aria-modal="true">
-    <div class="dhead"><div class="tabs"><button class="tab" data-cmd="details">Session</button><button class="tab" data-cmd="playtime">Playtime</button><button class="tab on" data-cmd="data">Data</button></div><button class="close" data-close aria-label="Close"><svg viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
+    <div class="dhead"><h3 class="dname">Data</h3><button class="close" data-close aria-label="Close"><svg viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
     <div class="dbody">
       <p class="dgroup">Saves</p>
       <button class="drow" data-op="backup"><span class="dic"><svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5M12 15V3"/></svg></span><span class="dtx"><b>Back up saves</b><small id="d-saves">—</small></span></button>
@@ -204,19 +206,19 @@
 
 <div class="sheet" id="launchsheet" hidden>
   <div class="sheet-card launch-card" role="dialog" aria-modal="true">
-    <div class="sheet-head"><h3>Before you play</h3><button class="close" data-close aria-label="Close"><svg viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
+    <div class="sheet-head"><div><h3>Before you play</h3><p class="lsub">Graphics for this session. Also in Settings → Graphics.</p></div><button class="close" data-close aria-label="Close"><svg viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
     <div class="lbody">
-      <div class="lrow"><div><b>Upscaler</b><small>DLSS for NVIDIA cards, FSR for any card</small></div>
+      <div class="lrow"><span class="lic"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18M3 9h18"/></svg></span><div class="ltx"><b>Upscaler</b><small>DLSS for NVIDIA cards, FSR for any card</small></div>
         <div class="pick" data-key="Upscaler"><button data-v="dlss">DLSS</button><button data-v="fsr">FSR</button><button data-v="off">Off</button></div></div>
-      <div class="lrow"><div><b>Frame generation</b><small id="fg-note">Extra frames between the game's own</small></div>
+      <div class="lrow"><span class="lic"><svg viewBox="0 0 24 24"><rect x="2" y="6" width="8" height="12" rx="1.5"/><rect x="14" y="6" width="8" height="12" rx="1.5"/><path d="M10 12h4"/></svg></span><div class="ltx"><b>Frame generation</b><small id="fg-note">Extra frames between the game's own</small></div>
         <div class="pick" data-key="FrameGen"><button data-v="off">Off</button><button data-v="2x">2x<i>Recommended</i></button><button data-v="3x">3x</button><button data-v="4x">4x</button></div></div>
-      <div class="lrow"><div><b>FPS on screen</b><small>A counter in the corner while you play (F9 toggles it)</small></div>
+      <div class="lrow"><span class="lic"><svg viewBox="0 0 24 24"><path d="M3 3v18h18"/><path d="m7 15 4-4 3 3 5-6"/></svg></span><div class="ltx"><b>FPS on screen</b><small>A counter in the corner while you play (F9 toggles it)</small></div>
         <div class="pick" data-key="Overlay"><button data-v="off">Off</button><button data-v="mini">Small</button><button data-v="full">Full</button></div></div>
-      <div class="lrow"><div><b>NVIDIA Reflex</b><small>Lower input delay on NVIDIA cards</small></div>
+      <div class="lrow"><span class="lic"><svg viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg></span><div class="ltx"><b>NVIDIA Reflex</b><small>Lower input delay on NVIDIA cards</small></div>
         <div class="pick" data-key="Reflex"><button data-v="off">Off</button><button data-v="on">On</button><button data-v="boost">Boost</button></div></div>
     </div>
     <div class="lfoot">
-      <label class="lask"><input type="checkbox" id="l-ask"> Ask every time</label>
+      <label class="lask"><input type="checkbox" class="switch" id="l-ask"> Ask every time</label>
       <button class="dbtn" data-close>Cancel</button>
       <button class="dbtn go" id="l-play"><svg viewBox="0 0 24 24"><path d="M7 4.5v15l12.5-7.5z"/></svg>Play</button>
     </div>

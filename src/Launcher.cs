@@ -27,8 +27,8 @@ using Microsoft.Web.WebView2.Wpf;
 [assembly: AssemblyDescription("Mi Launcher")]
 [assembly: AssemblyCompany("Mi Launcher")]
 [assembly: AssemblyCopyright("Mi Launcher")]
-[assembly: AssemblyFileVersion("1.3.5.0")]
-[assembly: AssemblyVersion("1.3.5.0")]
+[assembly: AssemblyFileVersion("1.3.6.0")]
+[assembly: AssemblyVersion("1.3.6.0")]
 
 static class Program {
     public static readonly string Base = AppDomain.CurrentDomain.BaseDirectory;
@@ -79,6 +79,8 @@ sealed class Launcher : Window {
     StreamWriter procLog;
     readonly object logLock = new object();
     DateTime started;
+    const string BuiltInDiscordAppId = "1583891357586559170";   // the Discord application named "Mi Launcher" (Developer Portal → Application ID)
+    string DiscordAppId;
     bool lowered;
     Playtime play;
 
@@ -96,6 +98,7 @@ sealed class Launcher : Window {
         vodkaExe = Path.Combine(vodkaDir, "vodka.exe");
         vodkaLog = Path.Combine(vodkaDir, @"logs\play.log");
         Updater.EngineDir = vodkaDir;
+        DiscordAppId = Get(cfg, "DiscordAppId") ?? BuiltInDiscordAppId;
         appIcon = Get(cfg, "AppIcon");
         if (appIcon == null || !File.Exists(appIcon)) appIcon = Path.Combine(b, "mi-launcher.ico");
         setDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Launcher");
@@ -123,7 +126,7 @@ sealed class Launcher : Window {
         wv.CreationProperties = new CoreWebView2CreationProperties {
             UserDataFolder = Path.Combine(setDir, "webview"),
             // local page only: no SmartScreen URL check or other online features
-            AdditionalBrowserArguments = "--disable-features=msSmartScreenProtection,msEdgeUpdate --disable-background-networking --no-first-run",
+            AdditionalBrowserArguments = "--disable-features=msSmartScreenProtection,msEdgeUpdate,msWebOOUI,msPdfOOUI --disable-background-networking --disable-component-update --disable-extensions --disable-sync --disable-default-apps --no-first-run",
         };
         wv.DefaultBackgroundColor = System.Drawing.ColorTranslator.FromHtml("#121621");
         Content = wv;
@@ -151,7 +154,7 @@ sealed class Launcher : Window {
     Dictionary<string, object> ReadSettings() {
         var s = new Dictionary<string, object> {
             { "Res", "1920x1080" }, { "Fps", "60" }, { "Console", "series-s" }, { "LowBg", true }, { "SkipIntro", true }, { "GameDir", "" },
-            { "Upscaler", "dlss" }, { "FrameGen", "2x" }, { "Overlay", "off" }, { "Reflex", "on" }, { "AskBefore", true },
+            { "Upscaler", "dlss" }, { "FrameGen", "2x" }, { "Overlay", "off" }, { "Reflex", "on" }, { "AskBefore", true }, { "Discord", true },
         };
         try {
             var j = json.Deserialize<Dictionary<string, object>>(File.ReadAllText(setFile));
@@ -172,7 +175,12 @@ sealed class Launcher : Window {
     void SetState(string eyebrow, string headline, string lead, string tone) {
         Send(new Dictionary<string, object> { { "type", "state" }, { "kind", "other" }, { "eyebrow", eyebrow }, { "headline", headline }, { "lead", lead }, { "tone", tone } });
     }
-    void SendBusy(bool busy) { Send(new Dictionary<string, object> { { "type", "busy" }, { "busy", busy } }); }
+    void SendBusy(bool busy) {
+        Send(new Dictionary<string, object> { { "type", "busy" }, { "busy", busy } });
+        UpdateDiscord();
+        // while the game runs the page needs almost nothing: let WebView2 give memory back
+        try { if (wv.CoreWebView2 != null) wv.CoreWebView2.MemoryUsageTargetLevel = busy ? CoreWebView2MemoryUsageTargetLevel.Low : CoreWebView2MemoryUsageTargetLevel.Normal; } catch { }
+    }
     void SendGame() { Send(new Dictionary<string, object> { { "type", "game" }, { "game", IsGameDir(gameDir) }, { "gameDir", gameDir } }); }
 
     void OnWebReady(object sender, CoreWebView2InitializationCompletedEventArgs e) {
@@ -209,12 +217,16 @@ sealed class Launcher : Window {
                 Send(new Dictionary<string, object> {
                     { "type", "init" },
                     { "settings", new Dictionary<string, object> { { "Res", choice["Res"] }, { "Fps", choice["Fps"] }, { "Console", choice["Console"] },
-                        { "Upscaler", choice["Upscaler"] }, { "FrameGen", choice["FrameGen"] }, { "Overlay", choice["Overlay"] }, { "Reflex", choice["Reflex"] }, { "AskBefore", Flag(choice["AskBefore"]) } } },
+                        { "Upscaler", choice["Upscaler"] }, { "FrameGen", choice["FrameGen"] }, { "Overlay", choice["Overlay"] }, { "Reflex", choice["Reflex"] }, { "AskBefore", Flag(choice["AskBefore"]) }, { "Discord", Flag(choice["Discord"]) } } },
                     { "game", IsGameDir(gameDir) }, { "gameDir", gameDir }, { "engine", File.Exists(vodkaExe) },
                     { "version", Assembly.GetExecutingAssembly().GetName().Version.ToString(2) },
                 });
                 UpdateLastGame();
                 SendPlaytime(null, null);
+                UpdateDiscord();
+                // warm up once in the background (disk, log parser) so the first Session or Data opens at once
+                { string log = vodkaLog, saves = savesDir, cache = vodkaCache;
+                  Task.Run(() => { try { Summary.Data(log); Summary.Text(log); int n; long bytes; DirInfo(saves, out n, out bytes); DirInfo(cache, out n, out bytes); } catch { } }); }
                 Task.Run(() => Updater.Check()).ContinueWith(t => { if (t.Result != null) Dispatcher.Invoke(() => Send(t.Result)); });
                 if (Process.GetProcessesByName("vodka").Length > 0) SetState("Already running", "The game is already open.", "Close it before starting a new session from here.", "warn");
                 break;
@@ -223,7 +235,7 @@ sealed class Launcher : Window {
                 object raw = m.ContainsKey("value") ? m["value"] : null;
                 if (proc != null) break;
                 if (Allowed.ContainsKey(k) && Allowed[k].Contains(Convert.ToString(raw))) { choice[k] = Convert.ToString(raw); SaveSettings(); }
-                else if ((k == "LowBg" || k == "SkipIntro" || k == "AskBefore") && raw is bool) { choice[k] = raw; SaveSettings(); }
+                else if ((k == "LowBg" || k == "SkipIntro" || k == "AskBefore" || k == "Discord") && raw is bool) { choice[k] = raw; SaveSettings(); if (k == "Discord") UpdateDiscord(); }
                 break;
             }
             case "settings":
@@ -247,9 +259,14 @@ sealed class Launcher : Window {
                 }));
                 break;
             case "link": {
-                // only these two addresses open, in the default browser
+                // only these addresses open, in the default browser
                 string to = m.ContainsKey("to") ? Convert.ToString(m["to"]) : "";
                 string url = to == "website" ? "https://milauncher.click" : to == "vodka" ? "https://github.com/skuza-oss/vodka" : null;
+                if (to == "changelogs") {
+                    // the full changelog on the website, at one version when it is a plain version number
+                    string v = m.ContainsKey("v") ? Convert.ToString(m["v"]) : "";
+                    url = "https://www.milauncher.click/changelogs" + (System.Text.RegularExpressions.Regex.IsMatch(v, @"^\d+(\.\d+){2,3}$") ? "#v" + v : "");
+                }
                 if (url != null) Process.Start(new ProcessStartInfo { FileName = url, UseShellExecute = true });
                 break;
             }
@@ -390,14 +407,18 @@ sealed class Launcher : Window {
         try { foreach (var f in new DirectoryInfo(d).EnumerateFiles("*", SearchOption.AllDirectories)) { files++; bytes += f.Length; } } catch { }
     }
     void SendData(string note, string tone) {
-        int sf, cf; long sb, cb;
-        DirInfo(savesDir, out sf, out sb); DirInfo(vodkaCache, out cf, out cb);
-        var last = Directory.Exists(backupDir) ? new DirectoryInfo(backupDir).GetFiles("saves-*.zip").OrderByDescending(f => f.LastWriteTime).FirstOrDefault() : null;
-        Send(new Dictionary<string, object> {
-            { "type", "data" }, { "saves", sf }, { "savesBytes", sb }, { "cacheBytes", cb }, { "settings", File.Exists(gameIni) },
-            { "lastBackup", last != null ? last.LastWriteTime.ToString("dd/MM HH:mm") : "" },
-            { "busy", proc != null }, { "note", note }, { "tone", tone },
-        });
+        // folder sizes are read off the window's thread: a big shader cache no longer freezes the launcher
+        bool busy = proc != null; string saves = savesDir, cache = vodkaCache, backups = backupDir, ini = gameIni;
+        Task.Run(() => {
+            int sf, cf; long sb, cb;
+            DirInfo(saves, out sf, out sb); DirInfo(cache, out cf, out cb);
+            var last = Directory.Exists(backups) ? new DirectoryInfo(backups).GetFiles("saves-*.zip").OrderByDescending(f => f.LastWriteTime).FirstOrDefault() : null;
+            return new Dictionary<string, object> {
+                { "type", "data" }, { "saves", sf }, { "savesBytes", sb }, { "cacheBytes", cb }, { "settings", File.Exists(ini) },
+                { "lastBackup", last != null ? last.LastWriteTime.ToString("dd/MM HH:mm") : "" },
+                { "busy", busy }, { "note", note }, { "tone", tone },
+            };
+        }).ContinueWith(t => { if (t.Status == TaskStatus.RanToCompletion) Send(t.Result); }, TaskScheduler.FromCurrentSynchronizationContext());
     }
     string Stamp() { return DateTime.Now.ToString("yyyy-MM-dd_HH-mm-ss"); }
     string BackupSaves(string why) {
@@ -497,6 +518,26 @@ sealed class Launcher : Window {
     }
 
     // ------------------------------------------------------------------ closing
+    // ------------------------------------------------------------------ Discord: "Playing Mi Launcher" with two buttons
+    readonly DateTime opened = DateTime.UtcNow;
+    void UpdateDiscord() {
+        if (string.IsNullOrEmpty(DiscordAppId) || !Flag(choice["Discord"])) { DiscordRpc.Set(DiscordAppId, null); return; }
+        bool playing = proc != null;
+        string res = Convert.ToString(choice["Res"]); res = res.EndsWith("x720") ? "720p" : res.EndsWith("x1440") ? "1440p" : "1080p";
+        string up = Convert.ToString(choice["Upscaler"]); up = up == "dlss" ? "DLSS" : up == "fsr" ? "FSR" : "";
+        string fg = Convert.ToString(choice["FrameGen"]); if (fg != "off" && up != "") up += " " + fg;
+        var start = playing ? started.ToUniversalTime() : opened;
+        DiscordRpc.Set(DiscordAppId, new Dictionary<string, object> {
+            { "details", playing ? "In game" : "In the launcher" },
+            { "state", playing ? res + " · " + choice["Fps"] + " fps" + (up != "" ? " · " + up : "") : "Getting ready to play" },
+            { "timestamps", new Dictionary<string, object> { { "start", (long)(start - new DateTime(1970, 1, 1)).TotalSeconds } } },
+            { "assets", new Dictionary<string, object> { { "large_image", "https://www.milauncher.click/assets/logo.png" }, { "large_text", "Mi Launcher" } } },
+            { "buttons", new object[] {
+                new Dictionary<string, object> { { "label", "Website" }, { "url", "https://www.milauncher.click" } },
+                new Dictionary<string, object> { { "label", "GitHub" }, { "url", "https://github.com/midevv13/mi-launcher" } } } },
+        });
+    }
+
     void OnClosing(object sender, System.ComponentModel.CancelEventArgs e) {
         if (proc != null && !proc.HasExited) {
             if (MessageBox.Show(this, "The game is still running. Close Mi Launcher anyway? The game keeps running.", AppName, MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) { e.Cancel = true; return; }
@@ -850,4 +891,69 @@ static class Updater {
         try { File.Delete(Path.Combine(b, "Mi Launcher.exe.old")); } catch { }
         try { if (Directory.Exists(Path.Combine(b, "web.old"))) Directory.Delete(Path.Combine(b, "web.old"), true); } catch { }
     }
+}
+
+
+// Discord Rich Presence over Discord's local pipe (\\.\pipe\discord-ipc-N). No library, nothing sent online by us:
+// Discord itself shows the activity. If Discord is closed, it tries again quietly every 20 seconds.
+static class DiscordRpc {
+    static readonly object gate = new object();
+    static System.Threading.Thread worker;
+    static readonly System.Threading.AutoResetEvent wake = new System.Threading.AutoResetEvent(false);
+    static string appId; static Dictionary<string, object> want; static bool dirty;
+    static System.IO.Pipes.NamedPipeClientStream pipe; static string pipeApp;
+    static readonly JavaScriptSerializer js = new JavaScriptSerializer();
+
+    public static void Set(string id, Dictionary<string, object> activity) {
+        lock (gate) {
+            appId = id; want = activity; dirty = true;
+            if (worker == null && !string.IsNullOrEmpty(id)) { worker = new System.Threading.Thread(Loop) { IsBackground = true, Name = "discord" }; worker.Start(); }
+        }
+        wake.Set();
+    }
+    static void Loop() {
+        while (true) {
+            wake.WaitOne(20000);
+            string id; Dictionary<string, object> act; bool d;
+            lock (gate) { id = appId; act = want; d = dirty; }
+            try {
+                if (pipe != null && (!pipe.IsConnected || pipeApp != id)) Close();
+                if (pipe == null) {
+                    if (string.IsNullOrEmpty(id) || act == null) continue;      // nothing to show: stay disconnected
+                    if (!Connect(id)) continue;
+                    d = true;
+                }
+                if (!d) continue;
+                Write(1, new Dictionary<string, object> { { "cmd", "SET_ACTIVITY" }, { "nonce", Guid.NewGuid().ToString() },
+                    { "args", new Dictionary<string, object> { { "pid", Process.GetCurrentProcess().Id }, { "activity", act } } } });
+                Read();
+                lock (gate) { if (want == act) dirty = false; }
+                if (act == null) Close();
+            } catch { Close(); }
+        }
+    }
+    static bool Connect(string id) {
+        for (int i = 0; i < 10; i++) {
+            var p = new System.IO.Pipes.NamedPipeClientStream(".", "discord-ipc-" + i, System.IO.Pipes.PipeDirection.InOut);
+            try { p.Connect(150); } catch { p.Dispose(); continue; }
+            pipe = p; pipeApp = id;
+            try { Write(0, new Dictionary<string, object> { { "v", 1 }, { "client_id", id } }); Read(); return true; }
+            catch { Close(); return false; }
+        }
+        return false;
+    }
+    static void Write(int op, object body) {
+        byte[] b = Encoding.UTF8.GetBytes(js.Serialize(body)), f = new byte[8 + b.Length];
+        BitConverter.GetBytes(op).CopyTo(f, 0); BitConverter.GetBytes(b.Length).CopyTo(f, 4); b.CopyTo(f, 8);
+        pipe.Write(f, 0, f.Length); pipe.Flush();
+    }
+    static void Read() {
+        byte[] h = new byte[8]; Fill(h);
+        int op = BitConverter.ToInt32(h, 0), n = BitConverter.ToInt32(h, 4);
+        if (n < 0 || n > 1 << 20) throw new IOException("bad frame");
+        Fill(new byte[n]);
+        if (op == 2) throw new IOException("closed by Discord");
+    }
+    static void Fill(byte[] b) { int o = 0; while (o < b.Length) { int r = pipe.Read(b, o, b.Length - o); if (r <= 0) throw new IOException("pipe closed"); o += r; } }
+    static void Close() { try { if (pipe != null) pipe.Dispose(); } catch { } pipe = null; pipeApp = null; }
 }

@@ -61,6 +61,7 @@ function showGame(m) {
 
 function setBusy(b) {
   busy = b;
+  document.body.classList.toggle('playing', !!b);   // lighter page while the game runs
   $('play').disabled = b;
   $('opts').disabled = b;
   $('playtext').textContent = b ? 'Running' : (hasGame ? 'Play' : 'Choose game folder');
@@ -211,7 +212,13 @@ $('ptsheet').addEventListener('click', (e) => { if (e.target.id === 'ptsheet' ||
 
 // ---------- what's new (changelog.json ships with the page)
 fetch('changelog.json').then((r) => r.json()).then((list) => {
-  $('news').innerHTML = list.slice(0, 3).map((e) => `<div class="news"><div class="nv"><b>v${esc(e.version)}</b><span>${esc(e.title)}</span></div><ul>${e.changes.map((c) => `<li>${esc(c)}</li>`).join('')}</ul></div>`).join('');
+  // a short look at the last versions; Read more opens the full changelog on the website
+  const day = (d) => new Date(d + 'T12:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+  $('news').innerHTML = list.slice(0, 3).map((e, i) => `<div class="news"><div class="nv"><b>v${esc(e.version)}</b>${i ? '' : '<em>Latest</em>'}<small>${day(e.date)}</small></div>
+    <p class="nt">${esc(e.title)}</p><ul>${e.changes.slice(0, 2).map((c) => `<li>${esc(c)}</li>`).join('')}</ul>
+    <button class="more" data-v="${esc(e.version)}">Read more<svg viewBox="0 0 24 24"><path d="M7 17 17 7M8 7h9v9"/></svg></button></div>`).join('')
+    + `<button class="allv" data-v="">All versions on milauncher.click<svg viewBox="0 0 24 24"><path d="M7 17 17 7M8 7h9v9"/></svg></button>`;
+  $('news').querySelectorAll('[data-v]').forEach((x) => { x.onclick = () => send({ cmd: 'link', to: 'changelogs', v: x.dataset.v }); });
 }).catch(() => {});
 
 // ---------- settings sheet
@@ -328,6 +335,15 @@ new MutationObserver((list) => {
 }).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['hidden'] });
 $('pickgame').onclick = () => { if (!busy) send({ cmd: 'pickgame' }); };
 document.querySelectorAll('[data-cmd]').forEach((b) => { b.onclick = () => send({ cmd: b.dataset.cmd }); });
+// the top bar opens Session, Playtime and Data: the open one is marked, a second click closes it
+const PANEL = { details: 'sheet', playtime: 'ptsheet', data: 'datasheet' };
+const markNav = () => document.querySelectorAll('.nav .link[data-cmd]').forEach((b) => { const id = PANEL[b.dataset.cmd]; b.classList.toggle('on', !!id && !$(id).hidden); });
+document.querySelectorAll('.nav .link[data-cmd]').forEach((b) => {
+  const id = PANEL[b.dataset.cmd]; if (!id) return;
+  // the panel opens at once with what it showed last; fresh numbers fill in a moment later
+  b.onclick = () => { if (!$(id).hidden) { $(id).hidden = true; return; } $(id).hidden = false; send({ cmd: b.dataset.cmd }); };
+});
+new MutationObserver(markNav).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['hidden'] });
 document.addEventListener('contextmenu', (e) => e.preventDefault());
 
 // ---------- messages from the app
@@ -364,3 +380,31 @@ if (host) {
 }
 paintAll();
 window.addEventListener('resize', paintAll);
+
+// ---------- background slideshow: a new picture every 9 s, paused while the game runs
+(() => {
+  const N = 6, art = $('art'), dots = $('dots');
+  let i = (+localStorage.getItem('bg') + 1) % N || 0, timer;     // start one further than last time
+  localStorage.setItem('bg', i);
+  const layers = [document.createElement('i'), document.createElement('i')];
+  layers.forEach((l) => art.appendChild(l));
+  dots.innerHTML = Array.from({ length: N }, (_, k) => `<button aria-label="Background ${k + 1}"></button>`).join('');
+  let front = 0;
+  const show = (k) => {
+    i = (k + N) % N;
+    const url = `bg/${i + 1}.webp`, img = new Image();
+    img.onload = () => {
+      front ^= 1;
+      layers[front].style.backgroundImage = `url("${url}")`;
+      layers[front].classList.add('on'); layers[front ^ 1].classList.remove('on');
+      [...dots.children].forEach((d, n) => d.classList.toggle('on', n === i));
+      new Image().src = `bg/${(i + 1) % N + 1}.webp`;                // load the next one early
+    };
+    img.onerror = () => { dots.hidden = true; clearInterval(timer); };   // no pictures in this copy: plain background
+    img.src = url;
+  };
+  const next = () => { if (!document.hidden && !document.body.classList.contains('playing')) show(i + 1); };
+  const start = () => { clearInterval(timer); timer = setInterval(next, 9000); };
+  [...dots.children].forEach((d, n) => { d.onclick = () => { show(n); start(); }; });
+  show(i); start();
+})();
