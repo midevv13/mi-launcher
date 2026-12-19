@@ -1,5 +1,13 @@
 [
  {
+  "version": "1.3.5",
+  "date": "2026-12-19",
+  "title": "The F9 and F10 overlays now look like Mi Launcher. Hold F9 and press the arrow keys to move the FPS panel to another corner; the position is kept. Engine: VODKA 0.8.1 with these changes (0.8.1.1).",
+  "changes": [
+   "The F9 and F10 overlays now look like Mi Launcher. Hold F9 and press the arrow keys to move the FPS panel to another corner; the position is kept. Engine: VODKA 0.8.1 with these changes (0.8.1.1)."
+  ]
+ },
+ {
   "version": "1.3.4",
   "date": "2026-12-19",
   "title": "VODKA engine updated to 0.8.1: lower CPU and video memory use, ray-traced reflection and lighting fixes, better stability. The first start after the update prepares the shaders once and takes longer.",

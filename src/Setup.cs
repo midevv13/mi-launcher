@@ -286,6 +286,8 @@ class SetupForm : Form {
     void Install(string dir, bool desktop, bool copySaves) {
         Step("Extracting files...", 5);
         Directory.CreateDirectory(dir);
+        // replacement shaders of an older engine must not stay beside the new ones
+        try { string old = Path.Combine(dir, "vodka", "shader-replace"); if (Directory.Exists(old)) Directory.Delete(old, true); } catch { }
         using (var res = Assembly.GetExecutingAssembly().GetManifestResourceStream("payload.zip"))
         using (var zip = new ZipArchive(res, ZipArchiveMode.Read)) {
             int n = 0;

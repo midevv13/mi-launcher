@@ -27,8 +27,8 @@ using Microsoft.Web.WebView2.Wpf;
 [assembly: AssemblyDescription("Mi Launcher")]
 [assembly: AssemblyCompany("Mi Launcher")]
 [assembly: AssemblyCopyright("Mi Launcher")]
-[assembly: AssemblyFileVersion("1.3.4.0")]
-[assembly: AssemblyVersion("1.3.4.0")]
+[assembly: AssemblyFileVersion("1.3.5.0")]
+[assembly: AssemblyVersion("1.3.5.0")]
 
 static class Program {
     public static readonly string Base = AppDomain.CurrentDomain.BaseDirectory;
@@ -231,7 +231,7 @@ sealed class Launcher : Window {
                     { "type", "settings" }, { "busy", proc != null },
                     { "settings", new Dictionary<string, object> { { "LowBg", Flag(choice["LowBg"]) }, { "SkipIntro", Flag(choice["SkipIntro"]) }, { "AskBefore", Flag(choice["AskBefore"]) } } },
                     { "version", Assembly.GetExecutingAssembly().GetName().Version.ToString(3) },
-                    { "engineVersion", Updater.EngineVersion().Major > 0 || Updater.EngineVersion().Minor > 0 ? Updater.EngineVersion().ToString(3) : "" },
+                    { "engineVersion", Updater.EngineVersion().Major > 0 || Updater.EngineVersion().Minor > 0 ? Updater.EngineVersion().ToString(Updater.EngineVersion().Revision > 0 ? 4 : 3) : "" },
                 });
                 break;
             case "checkupdate":
@@ -705,10 +705,11 @@ static class Updater {
     }
     static bool OurSite(string url) { return Sites.Any(x => url.StartsWith(x)) || url.StartsWith("https://milauncher.click/"); }
 
-    // the engine version, from the first line of SOURCE.txt ("VODKA v0.7.6 ..."); 0.0.0 when it cannot be read
+    // the engine version, from the first line of SOURCE.txt ("VODKA v0.7.6 ...", or "VODKA v0.8.1.1" for a
+    // build with Mi Launcher's own changes); 0.0.0 when it cannot be read
     public static Version EngineVersion() {
         try {
-            var m = Regex.Match(File.ReadLines(Path.Combine(EngineDir, "SOURCE.txt")).First(), @"VODKA v(\d+\.\d+\.\d+)");
+            var m = Regex.Match(File.ReadLines(Path.Combine(EngineDir, "SOURCE.txt")).First(), @"VODKA v(\d+\.\d+\.\d+(?:\.\d+)?)");
             if (m.Success) return new Version(m.Groups[1].Value);
         } catch { }
         return new Version(0, 0, 0);
