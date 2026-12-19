@@ -58,9 +58,11 @@ The overlay ships in the engine build that comes with the launcher. Its source i
 | **Launch options** | DLSS or FSR, frame generation, an on-screen FPS counter and NVIDIA Reflex, chosen right before you play |
 | **Session details** | Frame rate per minute, lowest and highest, VRAM use and GPU health after every session |
 | **Playtime** | Total time, time per save slot, and your own named counters |
+| **Discord status** | Friends see *Playing Mi Launcher*, how long, and in game the resolution, frame rate and upscaler, with buttons to the website and GitHub. One switch in Settings turns it off |
+| **Background slideshow** | The background changes picture every few seconds with a slow fade; the dots at the top pick one. It pauses while you play. The pictures come with the installer, not with this source |
 | **Save backups** | Back up and restore saves, reset the story or settings, clear the shader cache. Every action asks first |
 | **One-click updates** | Updates the launcher and the engine: downloads, checks the SHA-256 and restarts by itself |
-| **Light and quick** | Opens in under a second. Installs per user, no admin rights, official signed libraries only |
+| **Light and quick** | Opens in under a second and keeps quiet while you play: no blur effects, memory handed back. Installs per user, no admin rights, official signed libraries only |
 
 ## Get started
 
