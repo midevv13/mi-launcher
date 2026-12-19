@@ -17,7 +17,7 @@
 <p align="center">
   <a href="https://milauncher.click"><b>Website</b></a> &nbsp;·&nbsp;
   <a href="https://milauncher.click/download/MiLauncherSetup.exe"><b>Download</b></a> &nbsp;·&nbsp;
-  <a href="https://milauncher.click/#changelog"><b>Changelog</b></a> &nbsp;·&nbsp;
+  <a href="https://www.milauncher.click/changelogs"><b>Changelog</b></a> &nbsp;·&nbsp;
   <a href="https://github.com/midevv13/mi-launcher/issues"><b>Report a problem</b></a>
 </p>
 
@@ -67,6 +67,8 @@ The overlay ships in the engine build that comes with the launcher. Its source i
 1. **Install.** Download [MiLauncherSetup.exe](https://milauncher.click/download/MiLauncherSetup.exe) and run it. It sets up the launcher and the engine and fetches the official graphics libraries.
 2. **Choose your game folder.** Point Mi Launcher at your own copy of the game. Nothing of the game is included or downloaded.
 3. **Play.** Pick resolution, frame rate and graphics options. After the session, see how it ran.
+
+Mi Launcher updates itself. Every version, with what is new, improved and fixed and the engine it ships with, is on the [changelog page](https://www.milauncher.click/changelogs).
 
 ## Under the hood
 
