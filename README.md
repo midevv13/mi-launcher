@@ -1,19 +1,74 @@
-# Mi Launcher
+<p align="center">
+  <img src="assets/readme/banner.webp" alt="Mi Launcher" width="100%">
+</p>
 
-A small Windows launcher for the [VODKA](https://github.com/skuza-oss/vodka) engine: pick your settings, press Play, see how it ran.
+<p align="center">
+  <a href="https://github.com/midevv13/mi-launcher/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/midevv13/mi-launcher?style=flat-square&label=release&color=7cb7ff&labelColor=1f2024"></a>
+  <a href="https://github.com/midevv13/mi-launcher/releases"><img alt="Downloads" src="https://img.shields.io/github/downloads/midevv13/mi-launcher/total?style=flat-square&color=5cd3a1&labelColor=1f2024"></a>
+  <img alt="Windows 10 and 11" src="https://img.shields.io/badge/Windows-10%20%7C%2011-a4a6ae?style=flat-square&labelColor=1f2024">
+  <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-a4a6ae?style=flat-square&labelColor=1f2024"></a>
+</p>
 
-Website and installer: **https://milauncher.click**
+<p align="center">
+  A small Windows launcher for the <a href="https://github.com/skuza-oss/vodka">VODKA</a> engine.<br>
+  Pick your settings, press Play, and get a clear report when you stop.
+</p>
+
+<p align="center">
+  <a href="https://milauncher.click"><b>Website</b></a> &nbsp;·&nbsp;
+  <a href="https://milauncher.click/download/MiLauncherSetup.exe"><b>Download</b></a> &nbsp;·&nbsp;
+  <a href="https://milauncher.click/#changelog"><b>Changelog</b></a> &nbsp;·&nbsp;
+  <a href="https://github.com/midevv13/mi-launcher/issues"><b>Report a problem</b></a>
+</p>
+
+<br>
+
+<p align="center"><img src="assets/readme/main.webp" alt="Mi Launcher main window: Play button, settings and the last session" width="100%"></p>
+
+<table>
+  <tr>
+    <td width="50%"><img src="assets/readme/launch.webp" alt="Before you play: upscaler, frame generation, FPS on screen and NVIDIA Reflex"><p align="center"><b>Before you play</b><br><sub>DLSS or FSR, frame generation, FPS counter, Reflex</sub></p></td>
+    <td width="50%"><img src="assets/readme/session.webp" alt="Session details with frame rate per minute and GPU health"><p align="center"><b>Session details</b><br><sub>Frame rate minute by minute, lows, VRAM, GPU health</sub></p></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="assets/readme/playtime.webp" alt="Playtime per save slot and custom counters"><p align="center"><b>Playtime</b><br><sub>Total, per save slot, and your own counters</sub></p></td>
+    <td width="50%"><img src="assets/readme/settings.webp" alt="Launcher settings"><p align="center"><b>Settings</b><br><sub>Background apps, intro videos, updates</sub></p></td>
+  </tr>
+</table>
+
+## In game
+
+The engine's performance panel and settings menu, in the same look as the launcher.
+
+<p align="center"><img src="assets/readme/overlays.webp" alt="F10 settings menu between the small and the full F9 performance panel" width="100%"></p>
+
+| Keys | What it does |
+| --- | --- |
+| <kbd>F9</kbd> | Performance panel: frame rate, frame times, lows, GPU, CPU and video memory. Press again for the full panel. |
+| <kbd>F9</kbd> + <kbd>←</kbd> <kbd>↑</kbd> <kbd>→</kbd> <kbd>↓</kbd> | Move the panel to another corner. It stays there next time. |
+| <kbd>F10</kbd> | Settings without leaving the game: upscaling, frame generation, detail, display, key bindings. |
+
+The overlay ships in the engine build that comes with the launcher. Its source is at
+[midevv13/vodka](https://github.com/midevv13/vodka/tree/mi-overlay) (GPL-3.0).
 
 ## Features
 
-- **Launch options** before Play: DLSS or FSR, frame generation, FPS counter on screen, NVIDIA Reflex
-- **Session details**: frame rate per minute, lowest and highest, VRAM, GPU health
-- **Playtime**: total, per save slot, and custom named counters
-- **Game data**: back up and load saves, reset story or settings, clear the shader cache (every action asks first)
-- **One-click updates**: the launcher checks `update.json` on the website, downloads the package, verifies its SHA-256 and restarts
-- Opens in under a second, installs per user without admin rights
+| Feature | What you get |
+| --- | --- |
+| 🎛️ **Launch options** | DLSS or FSR, frame generation, an on-screen FPS counter and NVIDIA Reflex, chosen right before you play |
+| 📈 **Session details** | Frame rate per minute, lowest and highest, VRAM use and GPU health after every session |
+| ⏱️ **Playtime** | Total time, time per save slot, and your own named counters |
+| 💾 **Save backups** | Back up and restore saves, reset the story or settings, clear the shader cache. Every action asks first |
+| 🔄 **One-click updates** | Updates the launcher and the engine: downloads, checks the SHA-256 and restarts by itself |
+| ⚡ **Light and quick** | Opens in under a second. Installs per user, no admin rights, official signed libraries only |
 
-## How it works
+## Get started
+
+1. **Install.** Download [MiLauncherSetup.exe](https://milauncher.click/download/MiLauncherSetup.exe) and run it. It sets up the launcher and the engine and fetches the official graphics libraries.
+2. **Choose your game folder.** Point Mi Launcher at your own copy of the game. Nothing of the game is included or downloaded.
+3. **Play.** Pick resolution, frame rate and graphics options. After the session, see how it ran.
+
+## Under the hood
 
 `src/Launcher.cs` is a WPF window hosting WebView2. The interface is plain HTML/CSS/JS in `web/`, served from a virtual host
 (`https://mi-launcher.local/`). The page and the program talk through `postMessage` (see the top of `web/app.js`).
@@ -24,7 +79,7 @@ Microsoft D3D12 Agility SDK, NVIDIA DLSS / Streamline and AMD FSR files and chec
 
 The launcher does not include or download any game files. You need your own copy of the game.
 
-## Build
+### Build
 
 Needs Windows and the .NET Framework 4 compiler that ships with Windows (`csc.exe`), plus the WebView2 SDK DLLs
 (`Microsoft.Web.WebView2.Core.dll`, `Microsoft.Web.WebView2.Wpf.dll`, `WebView2Loader.dll` from the
@@ -47,4 +102,4 @@ Put `Mi Launcher.exe`, `web\` and `webview2\` in one folder, with a `launcher-co
 
 MIT, see [LICENSE](LICENSE). VODKA is a separate project under GPL-3.0. Inter font: SIL Open Font License (`web/fonts/Inter-LICENSE.txt`).
 
-Not affiliated with any game publisher.
+<sub>Screenshots use sample data. Not affiliated with any game publisher.</sub>
