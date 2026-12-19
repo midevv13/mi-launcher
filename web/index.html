@@ -14,7 +14,6 @@
 
 <header class="nav">
   <div class="brand"><img src="logo.png" alt=""><span>Mi Launcher</span><em class="ver">v1.1</em></div>
-  <button class="upd" id="upd" hidden><svg viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg><span id="upd-text">Update</span></button>
   <nav>
     <button class="link" data-cmd="details"><svg viewBox="0 0 24 24"><path d="M3 3v18h18"/><path d="m7 15 4-4 3 3 5-6"/></svg>Session</button>
     <button class="link" data-cmd="playtime"><svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2M9 2h6"/></svg>Playtime</button>
@@ -27,6 +26,7 @@
 <main>
   <!-- left: status and play -->
   <section class="hero">
+    <button class="upd" id="upd" hidden><i class="upd-ic"><svg viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg></i><span id="upd-text">Update</span><svg class="upd-go" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg></button>
     <h1 id="headline">Mi Launcher</h1>
     <p class="lead"><span id="dot" class="dot ok"></span><span id="lead">1080p · 60 fps · Series S</span></p>
     <div class="cta">

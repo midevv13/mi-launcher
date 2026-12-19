@@ -28,11 +28,11 @@
 <table>
   <tr>
     <td width="50%"><img src="assets/readme/launch.webp" alt="Before you play: upscaler, frame generation, FPS on screen and NVIDIA Reflex"><p align="center"><b>Before you play</b><br><sub>DLSS or FSR, frame generation, FPS counter, Reflex</sub></p></td>
-    <td width="50%"><img src="assets/readme/session.webp" alt="Session details with frame rate per minute and GPU health"><p align="center"><b>Session details</b><br><sub>Frame rate minute by minute, lows, VRAM, GPU health</sub></p></td>
+    <td width="50%"><img src="assets/readme/session.webp" alt="Session details with frame rate per minute and GPU health"><p align="center"><b>Session details</b><br><sub>Opens from the top bar: frame rate by minute, lows, VRAM, GPU health</sub></p></td>
   </tr>
   <tr>
     <td width="50%"><img src="assets/readme/playtime.webp" alt="Playtime per save slot and custom counters"><p align="center"><b>Playtime</b><br><sub>Total, per save slot, and your own counters</sub></p></td>
-    <td width="50%"><img src="assets/readme/settings.webp" alt="Launcher settings"><p align="center"><b>Settings</b><br><sub>Background apps, intro videos, updates</sub></p></td>
+    <td width="50%"><img src="assets/readme/settings.webp" alt="Launcher settings"><p align="center"><b>Settings</b><br><sub>Background apps, intro videos, Discord, updates</sub></p></td>
   </tr>
 </table>
 

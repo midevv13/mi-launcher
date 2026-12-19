@@ -572,3 +572,16 @@ body.playing .glass, body.playing .nav nav, body.playing .chip, body.playing .bt
 .dots button:hover { background: rgba(255,255,255,.7); }
 .dots button.on { width: 18px; background: #fff; }
 body.playing .dots { display: none; }
+
+/* ===== update: a pill above the title, away from the slideshow dots ===== */
+.hero .upd { margin: 0 0 18px; display: inline-flex; align-items: center; gap: 10px; height: 36px; padding: 0 12px 0 4px; border-radius: 99px;
+  background: rgba(26,27,31,.78); border: 1px solid rgba(124,183,255,.35); color: var(--text); font-size: 13px; font-weight: 600;
+  backdrop-filter: blur(14px) saturate(140%); box-shadow: 0 8px 24px rgba(0,0,0,.3); text-shadow: none; transition: border-color .15s, background .15s; }
+.hero .upd:hover { background: rgba(34,36,42,.9); border-color: rgba(124,183,255,.6); }
+.upd-ic { width: 28px; height: 28px; border-radius: 99px; display: grid; place-items: center; background: var(--accent); color: var(--on-accent); }
+.upd-ic svg { font-size: 14px; }
+.upd-go { font-size: 14px; color: var(--text-3); }
+.hero .upd.working { opacity: 1; cursor: default; border-color: var(--line); }
+.hero .upd.working .upd-ic { background: rgba(124,183,255,.18); color: var(--accent); animation: pulse 1.4s ease-in-out infinite; }
+.hero .upd.error { background: rgba(26,27,31,.78); color: #ffb3b3; border-color: rgba(255,122,122,.4); }
+.hero .upd.error .upd-ic { background: rgba(255,122,122,.2); color: #ff9c9c; }

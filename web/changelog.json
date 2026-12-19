@@ -1,5 +1,20 @@
 [
  {
+  "version": "1.3.7",
+  "date": "2026-12-19",
+  "title": "Update button above the title",
+  "changes": [
+   "The update button is now a pill above the title, away from the slideshow dots"
+  ],
+  "engine": "0.8.1.1",
+  "details": {
+   "Improved": [
+    "When a new version is out, the update button shows as a pill just above the title, with the version number. It no longer sits over the slideshow dots at the top.",
+    "While updating, the pill shows Updating… and its icon pulses; if something goes wrong it turns red and offers a retry."
+   ]
+  }
+ },
+ {
   "version": "1.3.6",
   "date": "2026-12-19",
   "title": "New look, Discord status, background slideshow",
