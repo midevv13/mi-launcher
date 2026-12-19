@@ -18,7 +18,8 @@
   <a href="https://milauncher.click"><b>Website</b></a> &nbsp;·&nbsp;
   <a href="https://milauncher.click/download/MiLauncherSetup.exe"><b>Download</b></a> &nbsp;·&nbsp;
   <a href="https://www.milauncher.click/changelogs"><b>Changelog</b></a> &nbsp;·&nbsp;
-  <a href="https://github.com/midevv13/mi-launcher/issues"><b>Report a problem</b></a>
+  <a href="https://github.com/midevv13/mi-launcher/issues"><b>Report a problem</b></a> &nbsp;·&nbsp;
+  <b>Discord:</b> <code>mhche</code>
 </p>
 
 <br>
@@ -62,6 +63,7 @@ The overlay ships in the engine build that comes with the launcher. Its source i
 | **Background slideshow** | The background changes picture every few seconds with a slow fade; the dots at the top pick one. It pauses while you play. The pictures come with the installer, not with this source |
 | **Save backups** | Back up and restore saves, reset the story or settings, clear the shader cache. Every action asks first |
 | **One-click updates** | Updates the launcher and the engine: downloads, checks the SHA-256 and restarts by itself |
+| **Low memory warning** | Before Play it checks free memory and disk. Under 3 GB of memory or 8 GB of disk it says what is short and how to free it, the usual cause of stutters and freezes. Check again, play anyway or cancel |
 | **Light and quick** | Opens in under a second and keeps quiet while you play: no blur effects, memory handed back. Installs per user, no admin rights, official signed libraries only |
 
 ## Get started
@@ -71,6 +73,10 @@ The overlay ships in the engine build that comes with the launcher. Its source i
 3. **Play.** Pick resolution, frame rate and graphics options. After the session, see how it ran.
 
 Mi Launcher updates itself. Every version, with what is new, improved and fixed and the engine it ships with, is on the [changelog page](https://www.milauncher.click/changelogs).
+
+## Help
+
+Questions, problems or ideas: message **mhche** on Discord (also in Settings → About, one click copies the name), or [open an issue](https://github.com/midevv13/mi-launcher/issues).
 
 ## Under the hood
 
