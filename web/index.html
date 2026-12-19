@@ -158,6 +158,7 @@
         <div class="sgroup">
           <button class="srow link" data-link="website"><span class="stx"><b>Website</b><small>milauncher.click · downloads and changelog</small></span><svg class="ext" viewBox="0 0 24 24"><path d="M7 17 17 7M8 7h9v9"/></svg></button>
           <button class="srow link" data-link="vodka"><span class="stx"><b>VODKA engine</b><small>github.com/skuza-oss/vodka · GPL-3.0</small></span><svg class="ext" viewBox="0 0 24 24"><path d="M7 17 17 7M8 7h9v9"/></svg></button>
+          <button class="srow link" id="support"><span class="stx"><b>Help and support</b><small id="support-sub">Questions or problems? Message <b class="hl">mhche</b> on Discord · click to copy</small></span><svg class="ext" viewBox="0 0 24 24"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg></button>
           <button class="srow link" data-cmd="logs"><span class="stx"><b>Log folder</b><small>Engine output of the last session</small></span><svg class="ext" viewBox="0 0 24 24"><path d="M7 17 17 7M8 7h9v9"/></svg></button>
         </div>
       </section>
@@ -204,6 +205,14 @@
   </div>
 </div>
 
+<div class="sheet" id="lowsheet" hidden>
+  <div class="sheet-card low-card" role="dialog" aria-modal="true">
+    <div class="low-head"><span class="low-ic"><svg viewBox="0 0 24 24"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/></svg></span>
+      <div><h3>Your PC is short on room</h3><p>The game may stutter or freeze until there is more free space.</p></div></div>
+    <div class="low-list" id="low-list"></div>
+    <div class="lfoot"><button class="dbtn" data-close>Cancel</button><button class="dbtn" id="low-retry">Check again</button><button class="dbtn go" id="low-play"><svg viewBox="0 0 24 24"><path d="M7 4.5v15l12.5-7.5z"/></svg>Play anyway</button></div>
+  </div>
+</div>
 <div class="sheet" id="launchsheet" hidden>
   <div class="sheet-card launch-card" role="dialog" aria-modal="true">
     <div class="sheet-head"><div><h3>Before you play</h3><p class="lsub">Graphics for this session. Also in Settings → Graphics.</p></div><button class="close" data-close aria-label="Close"><svg viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>

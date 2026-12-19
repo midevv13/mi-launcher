@@ -240,7 +240,7 @@ document.querySelectorAll('[data-link]').forEach((b) => { b.onclick = () => send
 $('setsheet').addEventListener('click', (e) => { if (e.target.id === 'setsheet' || e.target.closest('[data-close]')) $('setsheet').hidden = true; });
 $('close').onclick = () => { $('sheet').hidden = true; };
 $('sheet').addEventListener('click', (e) => { if (e.target.id === 'sheet') $('sheet').hidden = true; });
-document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { $('launchsheet').hidden = true; $('sheet').hidden = true; $('datasheet').hidden = true; $('setsheet').hidden = true; $('ptsheet').hidden = true; } });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { $('launchsheet').hidden = true; $('sheet').hidden = true; $('datasheet').hidden = true; $('setsheet').hidden = true; $('ptsheet').hidden = true; $('lowsheet').hidden = true; } });
 
 // ---------- game data sheet
 const gb = (n) => n >= 1 << 30 ? (n / (1 << 30)).toFixed(1) + ' GB' : n >= 1 << 20 ? (n / (1 << 20)).toFixed(0) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
@@ -368,6 +368,7 @@ function onMessage(m) {
     case 'playtime': showPlaytime(m); break;
     case 'update': showUpdate(m); break;
     case 'data': showData(m); break;
+    case 'lowres': showLow(m.items || []); break;
   }
 }
 if (host) {
@@ -408,3 +409,22 @@ window.addEventListener('resize', paintAll);
   [...dots.children].forEach((d, n) => { d.onclick = () => { show(n); start(); }; });
   show(i); start();
 })();
+
+// ---------- not enough memory or disk before Play: explain, then Play anyway or Cancel
+const LOWIC = { ram: '<rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 10v4M11 10v4M15 10v4M7 18v3M17 18v3M7 3v3M17 3v3"/>',
+  disk: '<ellipse cx="12" cy="6" rx="8" ry="3"/><path d="M4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6"/>' };
+function showLow(items) {
+  if (!items.length) { $('lowsheet').hidden = true; send({ cmd: 'play', force: true }); return; }
+  $('low-list').innerHTML = items.map((x) => `<div class="low-row"><span class="lic"><svg viewBox="0 0 24 24">${LOWIC[x.kind] || LOWIC.disk}</svg></span><div class="ltx"><b>${esc(x.title)}</b><small>${esc(x.text)}</small></div></div>`).join('');
+  $('lowsheet').hidden = false;
+}
+$('low-play').onclick = () => { $('lowsheet').hidden = true; if (!busy) send({ cmd: 'play', force: true }); };
+$('low-retry').onclick = () => { if (!busy) send({ cmd: 'play' }); };
+$('lowsheet').addEventListener('click', (e) => { if (e.target.id === 'lowsheet' || e.target.closest('[data-close]')) $('lowsheet').hidden = true; });
+
+// ---------- help: copy the Discord username
+$('support').onclick = async () => {
+  const s = $('support-sub'), t = s.innerHTML;
+  try { await navigator.clipboard.writeText('mhche'); s.textContent = 'Copied: mhche. Paste it in Discord → Add Friend.'; } catch { s.textContent = 'Discord username: mhche'; }
+  setTimeout(() => { s.innerHTML = t; }, 2600);
+};

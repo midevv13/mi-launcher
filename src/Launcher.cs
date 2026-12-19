@@ -27,8 +27,8 @@ using Microsoft.Web.WebView2.Wpf;
 [assembly: AssemblyDescription("Mi Launcher")]
 [assembly: AssemblyCompany("Mi Launcher")]
 [assembly: AssemblyCopyright("Mi Launcher")]
-[assembly: AssemblyFileVersion("1.3.7.0")]
-[assembly: AssemblyVersion("1.3.7.0")]
+[assembly: AssemblyFileVersion("1.3.8.0")]
+[assembly: AssemblyVersion("1.3.8.0")]
 
 static class Program {
     public static readonly string Base = AppDomain.CurrentDomain.BaseDirectory;
@@ -270,7 +270,14 @@ sealed class Launcher : Window {
                 if (url != null) Process.Start(new ProcessStartInfo { FileName = url, UseShellExecute = true });
                 break;
             }
-            case "play": StartGame(); break;
+            case "play": {
+                // short on memory or disk: say so first, the player can still go ahead
+                bool force = m.ContainsKey("force") && Flag(m["force"]);
+                var low = force ? null : LowResources();
+                if (low != null && low.Count > 0) Send(new Dictionary<string, object> { { "type", "lowres" }, { "items", low } });
+                else StartGame();
+                break;
+            }
             case "playtime": SendPlaytime("", "ok"); break;
             case "playop": PlayOp(m); break;
             case "pickgame": if (proc == null) SelectGameDir(); break;
@@ -303,6 +310,38 @@ sealed class Launcher : Window {
     static void SetBgPriority(ProcessPriorityClass cls) {
         foreach (var n in BgNames)
             foreach (var p in Process.GetProcessesByName(n)) { try { p.PriorityClass = cls; } catch { } finally { p.Dispose(); } }
+    }
+
+    // ------------------------------------------------------------------ memory and disk check before Play
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Auto)]
+    class MemStatus { public uint dwLength = (uint)Marshal.SizeOf(typeof(MemStatus)); public uint dwMemoryLoad; public ulong ullTotalPhys, ullAvailPhys, ullTotalPageFile, ullAvailPageFile, ullTotalVirtual, ullAvailVirtual, ullAvailExtendedVirtual; }
+    [DllImport("kernel32.dll", CharSet = CharSet.Auto, SetLastError = true)] static extern bool GlobalMemoryStatusEx([In, Out] MemStatus m);
+    const double MinFreeRamGB = 3, MinFreeDiskGB = 8;     // below these the engine throttles shader work and stops writing its cache
+    List<object> LowResources() {
+        var list = new List<object>();
+        try {
+            var ms = new MemStatus();
+            if (GlobalMemoryStatusEx(ms)) {
+                double free = ms.ullAvailPhys / 1073741824.0, total = ms.ullTotalPhys / 1073741824.0;
+                if (free < MinFreeRamGB) list.Add(new Dictionary<string, object> { { "kind", "ram" },
+                    { "title", string.Format(CultureInfo.InvariantCulture, "Memory: {0:0.0} GB free of {1:0} GB", free, total) },
+                    { "text", "Close browsers, other launchers and apps you don't need. The game wants at least 3 GB free." } });
+            }
+        } catch { }
+        var roots = new List<string>();
+        foreach (var d in new[] { vodkaCache, vodkaData, Environment.GetFolderPath(Environment.SpecialFolder.Windows) }) {
+            try { string r = Path.GetPathRoot(Path.GetFullPath(d)); if (!string.IsNullOrEmpty(r) && !roots.Contains(r, StringComparer.OrdinalIgnoreCase)) roots.Add(r); } catch { }
+        }
+        foreach (var r in roots) {
+            try {
+                var di = new DriveInfo(r); if (!di.IsReady) continue;
+                double free = di.AvailableFreeSpace / 1073741824.0;
+                if (free < MinFreeDiskGB) list.Add(new Dictionary<string, object> { { "kind", "disk" },
+                    { "title", string.Format(CultureInfo.InvariantCulture, "Disk {0} {1:0.0} GB free", r.TrimEnd('\\'), free) },
+                    { "text", "The engine keeps its cache and Windows its page file here. Free at least 15 GB: empty Downloads and the Recycle Bin, remove what you don't use." } });
+            } catch { }
+        }
+        return list;
     }
 
     void StartGame() {

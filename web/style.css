@@ -585,3 +585,22 @@ body.playing .dots { display: none; }
 .hero .upd.working .upd-ic { background: rgba(124,183,255,.18); color: var(--accent); animation: pulse 1.4s ease-in-out infinite; }
 .hero .upd.error { background: rgba(26,27,31,.78); color: #ffb3b3; border-color: rgba(255,122,122,.4); }
 .hero .upd.error .upd-ic { background: rgba(255,122,122,.2); color: #ff9c9c; }
+
+/* ===== short on memory or disk ===== */
+.low-card { width: min(540px, calc(100vw - 48px)); }
+.low-head { display: flex; gap: 14px; align-items: flex-start; padding: 22px 24px 14px; }
+.low-head h3 { font-size: 18px; font-weight: 700; letter-spacing: -.025em; }
+.low-head p { font-size: 13px; color: var(--text-2); margin-top: 3px; }
+.low-ic { width: 38px; height: 38px; flex: none; border-radius: 11px; display: grid; place-items: center; background: rgba(240,195,108,.14); color: var(--warn); }
+.low-ic svg { font-size: 19px; }
+.low-list { padding: 4px 14px 14px; }
+.low-row { display: flex; gap: 14px; align-items: flex-start; padding: 12px 10px; }
+.low-row + .low-row { border-top: 1px solid var(--line-2); }
+.low-row .lic { background: rgba(240,195,108,.10); color: var(--warn); }
+.low-row b { display: block; font-size: 14px; font-weight: 600; }
+.low-row small { display: block; font-size: 12.5px; color: var(--text-3); margin-top: 3px; line-height: 1.45; }
+#low-play { display: inline-flex; align-items: center; gap: 8px; }
+#low-play svg { fill: currentColor; stroke: none; font-size: 12px; }
+.low-card .lfoot { justify-content: flex-end; }
+
+.stx small b.hl { color: var(--accent); font-weight: 650; }

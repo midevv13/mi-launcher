@@ -1,5 +1,24 @@
 [
  {
+  "version": "1.3.8",
+  "date": "2026-12-19",
+  "title": "Low memory warning, help on Discord",
+  "changes": [
+   "Before Play, a warning when the PC has under 3 GB of free memory or under 8 GB of free disk",
+   "Help and support: message mhche on Discord, from Settings, About"
+  ],
+  "engine": "0.8.1.1",
+  "details": {
+   "New": [
+    "Before the game starts, Mi Launcher checks free memory and free disk space. With less than 3 GB of memory or 8 GB of disk free it explains what is short and how to free it. You can Check again after closing apps, Play anyway, or Cancel.",
+    "Help and support in Settings, About: questions or problems go to mhche on Discord. One click copies the username."
+   ],
+   "Notes": [
+    "With too little free memory Windows moves parts of the game to the disk, and with a nearly full disk the engine cannot keep its cache: both cause long stutters and freezes, even on a strong graphics card."
+   ]
+  }
+ },
+ {
   "version": "1.3.7",
   "date": "2026-12-19",
   "title": "Update button above the title",
