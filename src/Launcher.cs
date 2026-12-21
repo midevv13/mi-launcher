@@ -27,8 +27,8 @@ using Microsoft.Web.WebView2.Wpf;
 [assembly: AssemblyDescription("Mi Launcher")]
 [assembly: AssemblyCompany("Mi Launcher")]
 [assembly: AssemblyCopyright("Mi Launcher")]
-[assembly: AssemblyFileVersion("1.3.9.0")]
-[assembly: AssemblyVersion("1.3.9.0")]
+[assembly: AssemblyFileVersion("1.4.0.0")]
+[assembly: AssemblyVersion("1.4.0.0")]
 
 static class Program {
     public static readonly string Base = AppDomain.CurrentDomain.BaseDirectory;
@@ -60,7 +60,7 @@ sealed class Launcher : Window {
     static readonly string[] BgNames = { "DiscordPTB", "Discord", "Spotify", "Telegram", "chrome", "msedge", "steamwebhelper", "EpicGamesLauncher" };
     static readonly Dictionary<string, string[]> Allowed = new Dictionary<string, string[]> {
         { "Res", new[] { "1280x720", "1920x1080", "2560x1440" } },
-        { "Fps", new[] { "30", "40", "60" } },
+        { "Fps", new[] { "30", "40", "60", "120", "1000" } },
         { "Console", new[] { "series-s", "series-x" } },
         { "Upscaler", new[] { "dlss", "fsr", "off" } },
         { "FrameGen", new[] { "off", "2x", "3x", "4x" } },
@@ -599,7 +599,7 @@ sealed class Launcher : Window {
         var start = playing ? started.ToUniversalTime() : opened;
         DiscordRpc.Set(DiscordAppId, new Dictionary<string, object> {
             { "details", playing ? "In game" : "In the launcher" },
-            { "state", playing ? res + " · " + choice["Fps"] + " fps" + (up != "" ? " · " + up : "") : "Getting ready to play" },
+            { "state", playing ? res + " · " + (Convert.ToString(choice["Fps"]) == "1000" ? "Unlimited" : choice["Fps"]) + " fps" + (up != "" ? " · " + up : "") : "Getting ready to play" },
             { "timestamps", new Dictionary<string, object> { { "start", (long)(start - new DateTime(1970, 1, 1)).TotalSeconds } } },
             { "assets", new Dictionary<string, object> { { "large_image", "https://www.milauncher.click/assets/logo.png" }, { "large_text", "Mi Launcher" } } },
             { "buttons", new object[] {

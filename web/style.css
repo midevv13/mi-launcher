@@ -610,3 +610,9 @@ body.playing .dots { display: none; }
 #d-note.warn { background-color: #2f2a20; }
 #d-note.err { background-color: #302224; }
 .drawer .dconfirm { margin: 6px 8px 10px; }
+
+/* Settings panel: wider choices, Unlimited takes two places */
+.settings, .session { width: 368px; }
+.settings .seg { width: 244px; }
+.seg[data-key="Fps"] { grid-auto-columns: auto; grid-template-columns: repeat(4, minmax(0, 1fr)) minmax(0, 2fr); }
+.set-note { margin: 6px 0 2px; padding: 8px 11px; border-radius: 9px; font-size: 12px; line-height: 1.4; color: #f0cf96; background: rgba(240,190,110,.09); border: 1px solid rgba(240,190,110,.18); }

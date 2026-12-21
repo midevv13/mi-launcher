@@ -17,19 +17,30 @@ function paintSeg(seg) {
   const i = Math.max(0, btns.findIndex((b) => b.dataset.v === v));
   btns.forEach((b, j) => b.setAttribute('aria-pressed', j === i));
   const thumb = seg.querySelector('.thumb');
-  thumb.style.width = `calc((100% - 4px) / ${btns.length})`;
-  thumb.style.transform = `translateX(${i * 100}%)`;
+  // a button marked data-wide takes two places (Unlimited)
+  const size = btns.map((b) => ('wide' in b.dataset ? 2 : 1)), sum = (a) => a.reduce((x, y) => x + y, 0);
+  thumb.style.width = `calc((100% - 4px) * ${size[i] / sum(size)})`;
+  thumb.style.transform = `translateX(${(sum(size.slice(0, i)) / size[i]) * 100}%)`;
+}
+// one short line under the settings, only for choices that can cause trouble
+function paintNote() {
+  const x = settings.Console === 'series-x', big = settings.Res === '2560x1440';
+  const t = settings.Fps === '1000' ? 'Unlimited is experimental. If cars or animations look odd, go back to 60.'
+    : x && big ? '1440p with Series X needs a lot of video memory. If it stutters, lower one of them.'
+    : x ? 'Series X needs more video memory than Series S.'
+    : big ? '1440p needs more video memory than 1080p.' : '';
+  $('set-note').textContent = t; $('set-note').hidden = !t;
 }
 document.querySelectorAll('.seg').forEach((seg) => {
   seg.addEventListener('click', (e) => {
     const b = e.target.closest('button'); if (!b || busy) return;
     settings[seg.dataset.key] = b.dataset.v;
-    paintSeg(seg);
+    paintSeg(seg); paintNote();
     send({ cmd: 'set', key: seg.dataset.key, value: b.dataset.v });
     if (ready) showReady();
   });
 });
-const paintAll = () => document.querySelectorAll('.seg').forEach(paintSeg);
+const paintAll = () => { document.querySelectorAll('.seg').forEach(paintSeg); paintNote(); };
 
 // ---------- hero status
 function setHero(tone, eyebrow, headline, lead) {
@@ -42,7 +53,7 @@ function setHero(tone, eyebrow, headline, lead) {
 function readyLead() {
   const up = { dlss: 'DLSS', fsr: 'FSR' }[settings.Upscaler];
   const fg = up && settings.FrameGen && settings.FrameGen !== 'off' ? ` ${settings.FrameGen}` : '';
-  return `${RES[settings.Res] || settings.Res} · ${settings.Fps} fps · ${settings.Console === 'series-x' ? 'Series X' : 'Series S'}` + (up ? ` · ${up}${fg}` : '');
+  return `${RES[settings.Res] || settings.Res} · ${settings.Fps === '1000' ? 'Unlimited' : settings.Fps} fps · ${settings.Console === 'series-x' ? 'Series X' : 'Series S'}` + (up ? ` · ${up}${fg}` : '');
 }
 function showReady() {
   ready = true;
@@ -313,7 +324,7 @@ function paintLaunch() {
   });
   const up = settings.Upscaler;
   document.querySelectorAll('.pick[data-key="FrameGen"] button').forEach((b) => { b.disabled = up === 'off' ? b.dataset.v !== 'off' : up === 'fsr' && (b.dataset.v === '3x' || b.dataset.v === '4x'); });
-  const fgText = up === 'off' ? 'Needs DLSS or FSR' : up === 'fsr' ? 'FSR makes up to 2x' : 'Extra frames between the game\u2019s own';
+  const fgText = up === 'off' ? 'Needs DLSS or FSR' : up === 'fsr' ? 'FSR makes up to 2x' : settings.FrameGen === '3x' || settings.FrameGen === '4x' ? 'Smoother picture, slower controls. 2x is safer' : 'Extra frames between the game\u2019s own. 2x is recommended';
   $('fg-note').textContent = fgText; document.querySelectorAll('.fgn').forEach((e) => { e.textContent = fgText; });
   $('l-ask').checked = settings.AskBefore !== false;
 }
