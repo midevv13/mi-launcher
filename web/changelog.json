@@ -1,5 +1,26 @@
 [
  {
+  "version": "1.4.1",
+  "date": "2026-12-21",
+  "title": "Backups that VODKA can read",
+  "changes": [
+   "Backups use the folder layout that VODKA's own launcher looks for",
+   "Load saves still reads older backups"
+  ],
+  "engine": "0.8.1.1",
+  "details": {
+   "Improved": [
+    "New backups use the folder layout that VODKA's own launcher looks for. Extract the .zip, then choose the extracted folder in VODKA under Saves.",
+    "Load saves reads both new and older backups."
+   ],
+   "Notes": [
+    "Backups made with 1.4.1 need Mi Launcher 1.4.1 or newer to be loaded. Update before you load one on another PC.",
+    "Backups you already have are not changed. To use one in VODKA, make a new backup first.",
+    "Your saves and settings are not touched."
+   ]
+  }
+ },
+ {
   "version": "1.4.0",
   "date": "2026-12-21",
   "title": "120 fps and Unlimited",

@@ -27,8 +27,8 @@ using Microsoft.Web.WebView2.Wpf;
 [assembly: AssemblyDescription("Mi Launcher")]
 [assembly: AssemblyCompany("Mi Launcher")]
 [assembly: AssemblyCopyright("Mi Launcher")]
-[assembly: AssemblyFileVersion("1.4.0.0")]
-[assembly: AssemblyVersion("1.4.0.0")]
+[assembly: AssemblyFileVersion("1.4.1.0")]
+[assembly: AssemblyVersion("1.4.1.0")]
 
 static class Program {
     public static readonly string Base = AppDomain.CurrentDomain.BaseDirectory;
@@ -475,6 +475,25 @@ sealed class Launcher : Window {
         }).ContinueWith(t => { if (t.Status == TaskStatus.RanToCompletion) Send(t.Result); }, TaskScheduler.FromCurrentSynchronizationContext());
     }
     string Stamp() { return DateTime.Now.ToString("yyyy-MM-dd_HH-mm-ss"); }
+    // Backups hold 7952987A/saves/..., the layout VODKA's own launcher looks for:
+    // once extracted, the folder can be picked there under Saves. Backups made
+    // before 1.4.1 hold only what is inside saves; UnpackSaves reads both.
+    const string BackupRoot = "7952987A/saves/";
+    static void PackSaves(string saves, string zip) {
+        string root = Path.GetFullPath(saves).TrimEnd('\\') + "\\";
+        using (var z = ZipFile.Open(zip, ZipArchiveMode.Create)) {
+            foreach (var f in Directory.GetFiles(root, "*", SearchOption.AllDirectories))
+                z.CreateEntryFromFile(f, BackupRoot + f.Substring(root.Length).Replace('\\', '/'), CompressionLevel.Optimal);
+            foreach (var d in Directory.GetDirectories(root, "*", SearchOption.AllDirectories))
+                if (!Directory.EnumerateFileSystemEntries(d).Any()) z.CreateEntry(BackupRoot + d.Substring(root.Length).Replace('\\', '/') + "/");
+        }
+    }
+    // Unpacks into tmp and returns the folder in it that takes the place of saves.
+    static string UnpackSaves(string zip, string tmp) {
+        ZipFile.ExtractToDirectory(zip, tmp);
+        string inner = Path.Combine(tmp, "7952987A", "saves");
+        return Directory.Exists(inner) ? inner : tmp;
+    }
     string BackupSaves(string why) {
         int n; long b; DirInfo(savesDir, out n, out b);
         if (n == 0) return null;
@@ -483,7 +502,7 @@ sealed class Launcher : Window {
         // written under another name and checked first: a file in Backups is always a complete one
         string part = zip + ".part";
         try {
-            ZipFile.CreateFromDirectory(savesDir, part);
+            PackSaves(savesDir, part);
             using (var z = ZipFile.OpenRead(part))
                 if (z.Entries.Count(x => x.Name.Length > 0) < n) throw new IOException("the backup is not complete.");
             File.Move(part, zip);
@@ -520,11 +539,12 @@ sealed class Launcher : Window {
                     string was = BackupSaves("before-load");
                     // unpacked next to the saves, then swapped: if anything fails the current saves stay
                     Directory.CreateDirectory(titleDir);
-                    string id = Guid.NewGuid().ToString("N"), tmp = Path.Combine(titleDir, "load-" + id), old = Path.Combine(titleDir, "old-" + id);
-                    try { ZipFile.ExtractToDirectory(d.FileName, tmp); } catch { try { Directory.Delete(tmp, true); } catch { } throw; }
+                    string id = Guid.NewGuid().ToString("N").Substring(0, 8), from, tmp = Path.Combine(titleDir, "load-" + id), old = Path.Combine(titleDir, "old-" + id);
+                    try { from = UnpackSaves(d.FileName, tmp); } catch { try { Directory.Delete(tmp, true); } catch { } throw; }
                     bool had = Directory.Exists(savesDir);
                     if (had) Directory.Move(savesDir, old);
-                    try { Directory.Move(tmp, savesDir); } catch { if (had) Directory.Move(old, savesDir); throw; }
+                    try { Directory.Move(from, savesDir); } catch { if (had) Directory.Move(old, savesDir); throw; }
+                    if (from != tmp) try { Directory.Delete(tmp, true); } catch { }
                     if (had) try { Directory.Delete(old, true); } catch { }
                     SendData(was != null ? "Saves loaded. The previous ones are in Backups." : "Saves loaded.", "ok");
                     break;
