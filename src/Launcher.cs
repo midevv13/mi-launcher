@@ -27,8 +27,8 @@ using Microsoft.Web.WebView2.Wpf;
 [assembly: AssemblyDescription("Mi Launcher")]
 [assembly: AssemblyCompany("Mi Launcher")]
 [assembly: AssemblyCopyright("Mi Launcher")]
-[assembly: AssemblyFileVersion("1.3.8.0")]
-[assembly: AssemblyVersion("1.3.8.0")]
+[assembly: AssemblyFileVersion("1.3.9.0")]
+[assembly: AssemblyVersion("1.3.9.0")]
 
 static class Program {
     public static readonly string Base = AppDomain.CurrentDomain.BaseDirectory;
@@ -108,7 +108,7 @@ sealed class Launcher : Window {
         titleDir = Path.Combine(vodkaData, "7952987A");
         savesDir = Path.Combine(titleDir, "saves");
         gameIni = Path.Combine(titleDir, "settings.ini");
-        backupDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), @"Mi Launcher\Backups");
+        backupDir = PickBackupDir(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), @"Mi Launcher\Backups"), Path.Combine(setDir, "Backups"));
 
         choice = ReadSettings();
         play = Playtime.Load(Path.Combine(setDir, "playtime.json"));
@@ -445,16 +445,31 @@ sealed class Launcher : Window {
         if (!Directory.Exists(d)) return;
         try { foreach (var f in new DirectoryInfo(d).EnumerateFiles("*", SearchOption.AllDirectories)) { files++; bytes += f.Length; } } catch { }
     }
+    // Documents first; if Windows does not let us write there (folder protection, broken OneDrive), next to the launcher's data
+    static string PickBackupDir(string docs, string fallback) {
+        try {
+            Directory.CreateDirectory(docs);
+            string t = Path.Combine(docs, ".write-test-" + Guid.NewGuid().ToString("N"));
+            File.WriteAllText(t, ""); File.Delete(t);
+            return docs;
+        } catch { }
+        try { Directory.CreateDirectory(fallback); } catch { }
+        return fallback;
+    }
+    bool GameOpen() { return proc != null || Process.GetProcessesByName("vodka").Length > 0; }
+    bool dataBusy;
     void SendData(string note, string tone) {
         // folder sizes are read off the window's thread: a big shader cache no longer freezes the launcher
-        bool busy = proc != null; string saves = savesDir, cache = vodkaCache, backups = backupDir, ini = gameIni;
+        bool busy = GameOpen(); string saves = savesDir, cache = vodkaCache, backups = backupDir, ini = gameIni;
         Task.Run(() => {
             int sf, cf; long sb, cb;
             DirInfo(saves, out sf, out sb); DirInfo(cache, out cf, out cb);
-            var last = Directory.Exists(backups) ? new DirectoryInfo(backups).GetFiles("saves-*.zip").OrderByDescending(f => f.LastWriteTime).FirstOrDefault() : null;
+            FileInfo last = null; int count = 0;
+            try { var all = new DirectoryInfo(backups).GetFiles("saves-*.zip"); count = all.Length; last = all.OrderByDescending(f => f.LastWriteTime).FirstOrDefault(); } catch { }
             return new Dictionary<string, object> {
                 { "type", "data" }, { "saves", sf }, { "savesBytes", sb }, { "cacheBytes", cb }, { "settings", File.Exists(ini) },
                 { "lastBackup", last != null ? last.LastWriteTime.ToString("dd/MM HH:mm") : "" },
+                { "backups", count }, { "backupDir", backups },
                 { "busy", busy }, { "note", note }, { "tone", tone },
             };
         }).ContinueWith(t => { if (t.Status == TaskStatus.RanToCompletion) Send(t.Result); }, TaskScheduler.FromCurrentSynchronizationContext());
@@ -465,20 +480,33 @@ sealed class Launcher : Window {
         if (n == 0) return null;
         Directory.CreateDirectory(backupDir);
         string zip = Path.Combine(backupDir, "saves-" + Stamp() + "-" + why + ".zip");
-        ZipFile.CreateFromDirectory(savesDir, zip);
+        // written under another name and checked first: a file in Backups is always a complete one
+        string part = zip + ".part";
+        try {
+            ZipFile.CreateFromDirectory(savesDir, part);
+            using (var z = ZipFile.OpenRead(part))
+                if (z.Entries.Count(x => x.Name.Length > 0) < n) throw new IOException("the backup is not complete.");
+            File.Move(part, zip);
+        } catch { try { File.Delete(part); } catch { } throw; }
         return zip;
     }
     void DataOp(string op) {
-        if (proc != null) { SendData("Close the game first.", "warn"); return; }
+        if (op == "openbackups") { try { Directory.CreateDirectory(backupDir); OpenFolder(backupDir); } catch (Exception ex) { SendData("Could not open the folder: " + ex.Message, "err"); } return; }
+        if (dataBusy) return;
+        if (GameOpen()) { SendData("Close the game first.", "warn"); return; }
         try {
             int n; long b;
             switch (op) {
                 case "backup": {
-                    string z = BackupSaves("manual");
-                    if (z != null) SendData("Backed up as " + Path.GetFileName(z) + ".", "ok"); else SendData("There are no saves to back up yet.", "warn");
+                    dataBusy = true;
+                    Task.Run(() => BackupSaves("manual")).ContinueWith(t => {
+                        dataBusy = false;
+                        if (t.IsFaulted) SendData("Backup failed: " + t.Exception.GetBaseException().Message, "err");
+                        else if (t.Result != null) SendData("Backup done: " + Path.GetFileName(t.Result), "ok");
+                        else SendData("There are no saves to back up yet. Play first, then try again.", "warn");
+                    }, TaskScheduler.FromCurrentSynchronizationContext());
                     break;
                 }
-                case "openbackups": Directory.CreateDirectory(backupDir); OpenFolder(backupDir); break;
                 case "load": {
                     var d = new Microsoft.Win32.OpenFileDialog { Title = "Load saves", Filter = "Save backup (*.zip)|*.zip" };
                     if (Directory.Exists(backupDir)) d.InitialDirectory = backupDir;
@@ -490,11 +518,14 @@ sealed class Launcher : Window {
                     }
                     if (MessageBox.Show(this, "Load the saves from:\n" + Path.GetFileName(d.FileName) + "\n\nYour current saves are backed up first, then replaced.", AppName, MessageBoxButton.OKCancel, MessageBoxImage.Warning) != MessageBoxResult.OK) return;
                     string was = BackupSaves("before-load");
-                    string tmp = Path.Combine(Path.GetTempPath(), "mil-load-" + Guid.NewGuid().ToString("N"));
-                    ZipFile.ExtractToDirectory(d.FileName, tmp);
-                    if (Directory.Exists(savesDir)) Directory.Delete(savesDir, true);
+                    // unpacked next to the saves, then swapped: if anything fails the current saves stay
                     Directory.CreateDirectory(titleDir);
-                    Directory.Move(tmp, savesDir);
+                    string id = Guid.NewGuid().ToString("N"), tmp = Path.Combine(titleDir, "load-" + id), old = Path.Combine(titleDir, "old-" + id);
+                    try { ZipFile.ExtractToDirectory(d.FileName, tmp); } catch { try { Directory.Delete(tmp, true); } catch { } throw; }
+                    bool had = Directory.Exists(savesDir);
+                    if (had) Directory.Move(savesDir, old);
+                    try { Directory.Move(tmp, savesDir); } catch { if (had) Directory.Move(old, savesDir); throw; }
+                    if (had) try { Directory.Delete(old, true); } catch { }
                     SendData(was != null ? "Saves loaded. The previous ones are in Backups." : "Saves loaded.", "ok");
                     break;
                 }

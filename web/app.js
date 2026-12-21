@@ -249,16 +249,17 @@ function showData(m) {
   $('d-ini').textContent = m.settings ? 'Graphics, controls and audio back to defaults.' : 'Already at defaults.';
   $('d-cache').textContent = m.cacheBytes ? `${gb(m.cacheBytes)} · next start rebuilds shaders` : 'Empty';
   document.querySelectorAll('#datasheet [data-op]').forEach((b) => { b.disabled = !!m.busy && b.dataset.op !== 'openbackups'; });
+  $('d-last').textContent = (m.backups ? `${m.backups} backup${m.backups === 1 ? '' : 's'} · ` : 'No backups yet · ') + (m.backupDir || '');
+  $('d-last').title = m.backupDir || '';
   const n = $('d-note');
   if (m.busy && !m.note) { m.note = 'Close the game to change saves or settings.'; m.tone = 'warn'; }
-  n.hidden = !m.note; n.textContent = m.note || ''; n.className = 'dnote ' + (m.tone || 'ok');
-  disarm(); $('datasheet').hidden = false;
+  // folder sizes can arrive seconds after a click: they never close a question or wipe a result
+  if (m.note) { n.hidden = false; n.textContent = m.note; n.className = 'dnote ' + (m.tone || 'ok'); }
+  if (m.note) { disarm(); $('datasheet').querySelector('.dbody').scrollTop = 0; }
 }
-// every option asks first, so a stray click never changes anything
+// options that change something ask first; backing up and opening folders run at once
 const ASK = {
-  backup: ['Back up your saves now?', 'Back up'],
   load: ['Load saves from a backup file? You choose the file next. Your current saves are backed up first.', 'Choose file'],
-  openbackups: ['Open the backups folder?', 'Open'],
   resetstory: ['Reset story progress? All saves are removed and the story starts from the beginning. A backup is made first.', 'Reset story'],
   resetsettings: ['Reset graphics, controls and audio to their defaults? Saves are not touched.', 'Reset settings'],
   clearcache: ['Clear the shader cache? Only if the game shows graphics errors. The next start rebuilds every shader and takes much longer.', 'Clear cache'],
@@ -267,15 +268,23 @@ let armed = null;
 function disarm() { armed = null; $('d-confirm').hidden = true; document.querySelectorAll('#datasheet .drow').forEach((r) => r.classList.remove('armed')); }
 document.querySelectorAll('#datasheet [data-op]').forEach((b) => {
   b.onclick = () => {
+    if (!ASK[b.dataset.op]) {
+      disarm();
+      if (b.dataset.op === 'backup') { const n = $('d-note'); n.hidden = false; n.className = 'dnote ok'; n.textContent = 'Backing up…'; $('datasheet').querySelector('.dbody').scrollTop = 0; }
+      send({ cmd: 'dataop', op: b.dataset.op });
+      return;
+    }
     if (armed === b.dataset.op) { disarm(); return; }
     disarm(); armed = b.dataset.op; b.classList.add('armed');
     const [q, ok] = ASK[armed];
     $('d-ask').textContent = q; $('d-yes').textContent = ok;
     $('d-yes').classList.toggle('danger', b.classList.contains('danger'));
-    $('d-note').hidden = true; $('d-confirm').hidden = false;
+    $('d-note').hidden = true; b.after($('d-confirm')); $('d-confirm').hidden = false;
+    $('d-confirm').scrollIntoView({ block: 'nearest' });
   };
 });
 $('d-no').onclick = disarm;
+$('d-opensaves').onclick = () => send({ cmd: 'saves' });
 $('d-yes').onclick = () => { const op = armed; disarm(); if (op) send({ cmd: 'dataop', op }); };
 $('datasheet').addEventListener('click', (e) => { if (e.target.id === 'datasheet' || e.target.closest('[data-close]')) $('datasheet').hidden = true; });
 
@@ -331,11 +340,14 @@ $('play').onclick = () => {
 // Session, Playtime and Data share one drawer: opening one closes the others
 const DRAWERS = ['sheet', 'ptsheet', 'datasheet'];
 new MutationObserver((list) => {
-  list.forEach((r) => { if (!r.target.hidden) DRAWERS.forEach((id) => { if (id !== r.target.id) $(id).hidden = true; }); });
+  // only the drawers themselves count: a question or note appearing inside one must not close it
+  list.forEach((r) => { if (DRAWERS.includes(r.target.id) && !r.target.hidden) DRAWERS.forEach((id) => { if (id !== r.target.id) $(id).hidden = true; }); });
 }).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['hidden'] });
 $('pickgame').onclick = () => { if (!busy) send({ cmd: 'pickgame' }); };
 document.querySelectorAll('[data-cmd]').forEach((b) => { b.onclick = () => send({ cmd: b.dataset.cmd }); });
 // the top bar opens Session, Playtime and Data: the open one is marked, a second click closes it
+// each time Data opens it starts clean
+new MutationObserver(() => { if ($('datasheet').hidden) { disarm(); $('d-note').hidden = true; } }).observe($('datasheet'), { attributes: true, attributeFilter: ['hidden'] });
 const PANEL = { details: 'sheet', playtime: 'ptsheet', data: 'datasheet' };
 const markNav = () => document.querySelectorAll('.nav .link[data-cmd]').forEach((b) => { const id = PANEL[b.dataset.cmd]; b.classList.toggle('on', !!id && !$(id).hidden); });
 document.querySelectorAll('.nav .link[data-cmd]').forEach((b) => {

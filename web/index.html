@@ -191,15 +191,16 @@
   <div class="sheet-card data-card" role="dialog" aria-modal="true">
     <div class="dhead"><h3 class="dname">Data</h3><button class="close" data-close aria-label="Close"><svg viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
     <div class="dbody">
+      <p class="dnote" id="d-note" hidden></p>
       <p class="dgroup">Saves</p>
       <button class="drow" data-op="backup"><span class="dic"><svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5M12 15V3"/></svg></span><span class="dtx"><b>Back up saves</b><small id="d-saves">—</small></span></button>
       <button class="drow" data-op="load"><span class="dic"><svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m17 8-5-5-5 5M12 3v12"/></svg></span><span class="dtx"><b>Load saves…</b><small id="d-load">Restore a backup .zip. Current saves are backed up first.</small></span></button>
       <button class="drow" data-op="openbackups"><span class="dic"><svg viewBox="0 0 24 24"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.7-.9l-.8-1.2A2 2 0 0 0 7.9 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg></span><span class="dtx"><b>Open backups folder</b><small id="d-last">Documents › Mi Launcher › Backups</small></span></button>
+      <button class="drow" id="d-opensaves"><span class="dic"><svg viewBox="0 0 24 24"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><path d="M17 21v-8H7v8M7 3v5h8"/></svg></span><span class="dtx"><b>Open saves folder</b><small>The saves the game uses now</small></span></button>
       <p class="dgroup">Reset</p>
       <button class="drow danger" data-op="resetstory"><span class="dic"><svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg></span><span class="dtx"><b>Reset story</b><small id="d-story">Start from the beginning. A backup is made first.</small></span></button>
       <button class="drow danger" data-op="resetsettings"><span class="dic"><svg viewBox="0 0 24 24"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/></svg></span><span class="dtx"><b>Reset in-game settings</b><small id="d-ini">Graphics, controls and audio back to defaults.</small></span></button>
       <button class="drow danger" data-op="clearcache"><span class="dic"><svg viewBox="0 0 24 24"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/></svg></span><span class="dtx"><b>Clear shader cache</b><small id="d-cache">—</small></span></button>
-      <p class="dnote" id="d-note" hidden></p>
       <div class="dconfirm" id="d-confirm" hidden><p id="d-ask"></p><div class="dbtns"><button class="dbtn" id="d-no">Cancel</button><button class="dbtn go" id="d-yes">Confirm</button></div></div>
     </div>
   </div>

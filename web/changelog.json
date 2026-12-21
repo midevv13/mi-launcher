@@ -1,5 +1,34 @@
 [
  {
+  "version": "1.3.9",
+  "date": "2026-12-21",
+  "title": "Backups work again",
+  "changes": [
+   "Fixed: the Data panel closed by itself as soon as you pressed Back up saves, before you could confirm",
+   "Backups run with one click, and Data shows where they are"
+  ],
+  "engine": "0.8.1.1",
+  "details": {
+   "New": [
+    "Open saves folder, in Data: the saves the game uses now.",
+    "Data shows how many backups you have and the full path of their folder."
+   ],
+   "Improved": [
+    "Back up saves starts with one click and shows the result at the top of the panel.",
+    "The backups folder is created when the launcher starts. If Windows does not allow writing in Documents, backups go to the launcher's own data folder.",
+    "Every backup is checked before it is kept.",
+    "Load saves keeps your current saves in place until the new ones are ready.",
+    "Questions for the reset options appear right under the option you picked."
+   ],
+   "Fixed": [
+    "Data and Playtime closed by themselves when a question or a result appeared, so backing up, loading and resetting could not be confirmed."
+   ],
+   "Notes": [
+    "The update does not touch your saves, settings or existing backups."
+   ]
+  }
+ },
+ {
   "version": "1.3.8",
   "date": "2026-12-19",
   "title": "Low memory warning, help on Discord",

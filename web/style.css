@@ -604,3 +604,9 @@ body.playing .dots { display: none; }
 .low-card .lfoot { justify-content: flex-end; }
 
 .stx small b.hl { color: var(--accent); font-weight: 650; }
+
+/* Data: result on top, question under its own row */
+#d-note { margin: 0 8px 8px; position: sticky; top: 0; z-index: 2; background-color: #1f2a2b; overflow-wrap: anywhere; }
+#d-note.warn { background-color: #2f2a20; }
+#d-note.err { background-color: #302224; }
+.drawer .dconfirm { margin: 6px 8px 10px; }
