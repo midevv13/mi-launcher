@@ -1,5 +1,37 @@
 [
  {
+  "version": "1.4.2",
+  "date": "2026-12-22",
+  "title": "Safer and tidier",
+  "changes": [
+   "Closing Mi Launcher no longer risks closing the game",
+   "Fixed updates and Discord on PCs set to some languages",
+   "Cleaner screens: nothing cut off, easier to read"
+  ],
+  "engine": "0.8.1.1",
+  "details": {
+   "Improved": [
+    "The game no longer depends on the launcher window. Open Mi Launcher again while you play and it picks up the session.",
+    "After a crash it says so and shows the code, instead of \"Welcome back\".",
+    "Clearer menus and panels, long messages on two lines, and a small window that fits.",
+    "Playtime keeps a spare copy, used if the file is damaged.",
+    "Clearing a large shader cache no longer freezes the window."
+   ],
+   "Fixed": [
+    "On PCs set to German, Russian, Polish, Dutch, Turkish and some other languages, the automatic update check and Discord stopped after the first saved session. If you do not see this update, press Check now in Settings, Updates.",
+    "Uninstalling removes only Mi Launcher's own files. Before, it removed everything in its folder.",
+    "Load saves refuses a .zip that holds no saves.",
+    "Updates work when a newer version comes out while the launcher is open, and when Windows' temporary folder is on another drive.",
+    "Check now says when it cannot reach the site.",
+    "Setup stops without changing anything if Mi Launcher or the game is open."
+   ],
+   "Notes": [
+    "Your saves, settings and shader cache are not touched.",
+    "Update before you uninstall an older version, above all if you installed it in a folder with other files."
+   ]
+  }
+ },
+ {
   "version": "1.4.1",
   "date": "2026-12-21",
   "title": "Backups that VODKA can read",

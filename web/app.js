@@ -1,4 +1,4 @@
-// Mi Launcher page. Talks to launcher_app.ps1 through WebView2 messages:
+// Mi Launcher page. Talks to Launcher.cs through WebView2 messages:
 //   page -> app: {cmd: 'play' | 'set' | 'details' | 'saves' | 'logs', key, value}
 //   app -> page: {type: 'init' | 'state' | 'busy' | 'clock' | 'session' | 'details', ...}
 'use strict';
@@ -63,10 +63,11 @@ function showReady() {
 function showGame(m) {
   hasGame = !!m.game;
   const name = m.gameDir ? m.gameDir.replace(/[\\/]+$/, '').split(/[\\/]/).pop() : '';
-  $('game').textContent = hasGame ? name : 'No game folder selected';
+  $('game').textContent = hasGame ? name : 'No game folder';
   $('game').title = m.gameDir || '';
   $('game').classList.toggle('bad', !hasGame);
   $('pickgame').textContent = hasGame ? 'Change' : 'Choose';
+  $('play').classList.toggle('noicon', busy || !hasGame);
   if (!busy) $('playtext').textContent = hasGame ? 'Play' : 'Choose game folder';
 }
 
@@ -75,10 +76,12 @@ function setBusy(b) {
   document.body.classList.toggle('playing', !!b);   // lighter page while the game runs
   $('play').disabled = b;
   $('opts').disabled = b;
+  $('play').classList.toggle('noicon', b || !hasGame);
   $('playtext').textContent = b ? 'Running' : (hasGame ? 'Play' : 'Choose game folder');
   $('pickgame').disabled = b;
   $('timer').hidden = !b;
   document.querySelectorAll('.seg').forEach((s) => s.classList.toggle('disabled', b));
+  paintLaunch();   // choices are fixed while the game runs
 }
 
 // ---------- last session
@@ -151,8 +154,7 @@ function openSheet(m) {
   $('h-gpu').textContent = crash ? 'Froze during the session' : 'No problems'; $('h-gpu-dot').className = 'hdot ' + (crash ? 'err' : 'ok');
   $('h-err').textContent = d ? errs : '—'; $('h-err-dot').className = 'hdot ' + (!d ? 'info' : errs ? 'warn' : 'ok');
   $('h-len').textContent = d ? `${d.Minutes} min (${d.PlayMinutes || 0} playing)` : '—';
-  $('det-copy').disabled = !detText;
-  $('sheet').hidden = false;
+  $('det-copy').disabled = !detText;      // the top bar opened the panel: closing it before this answer keeps it closed
 }
 $('det-copy').onclick = async () => {
   try { await navigator.clipboard.writeText(detText); $('det-copy').textContent = 'Copied'; } catch { $('det-copy').textContent = 'Could not copy'; }
@@ -243,7 +245,7 @@ function showSettings(m) {
   paintLaunch();
   $('u-sub').textContent = 'Version ' + (m.version || '—') + (m.engineVersion ? ' · VODKA ' + m.engineVersion : '');
   document.querySelectorAll('#setsheet [data-opt]').forEach((c) => { c.checked = !!m.settings[c.dataset.opt]; c.disabled = !!m.busy; });
-  $('about').textContent = (`Version ${m.version || ''}`.trim() + (m.engineVersion ? ` · VODKA ${m.engineVersion}` : ''));
+  $('about').innerHTML = `Mi Launcher ${esc(m.version || '')}` + (m.engineVersion ? `<br>VODKA ${esc(m.engineVersion)}` : '');
   $('setsheet').hidden = false;
 }
 document.querySelectorAll('#setsheet [data-opt]').forEach((c) => { c.onchange = () => { settings[c.dataset.opt] = c.checked; send({ cmd: 'set', key: c.dataset.opt, value: c.checked }); }; });
@@ -296,13 +298,14 @@ document.querySelectorAll('#datasheet [data-op]').forEach((b) => {
 });
 $('d-no').onclick = disarm;
 $('d-opensaves').onclick = () => send({ cmd: 'saves' });
-$('d-yes').onclick = () => { const op = armed; disarm(); if (op) send({ cmd: 'dataop', op }); };
+$('d-yes').onclick = () => { const op = armed; disarm(); if (op === 'clearcache') { const n = $('d-note'); n.hidden = false; n.className = 'dnote ok'; n.textContent = 'Clearing the cache…'; } if (op) send({ cmd: 'dataop', op }); };
 $('datasheet').addEventListener('click', (e) => { if (e.target.id === 'datasheet' || e.target.closest('[data-close]')) $('datasheet').hidden = true; });
 
 // ---------- update button: appears when the site has a newer version
 function showUpdate(m) {
   $('u-check').disabled = false;
   if (m.state === 'none') { $('u-state').textContent = 'You\u2019re up to date'; return; }
+  if (m.state === 'offline') { $('u-state').textContent = 'Could not check. Are you online?'; return; }
   // an engine-only update keeps the launcher's version: name the engine instead
   const what = m.launcher === false && m.engine ? `engine ${m.engine}` : m.version;
   if (m.state === 'available') { $('u-state').textContent = m.launcher === false && m.engine ? `VODKA ${m.engine} is available` : `Version ${m.version} is available`; $('s-dot').hidden = false; }
@@ -310,7 +313,7 @@ function showUpdate(m) {
   b.hidden = false; b.className = 'upd ' + m.state;
   if (m.state === 'available') { t.textContent = `Update to ${what}`; b.title = m.notes || ''; b.disabled = false; }
   else if (m.state === 'working') { t.textContent = 'Updating…'; b.disabled = true; }
-  else if (m.state === 'error') { t.textContent = 'Update failed · retry'; b.title = m.note || ''; b.disabled = false; }
+  else if (m.state === 'error') { t.textContent = 'Update failed · retry'; b.title = m.note || ''; b.disabled = false; $('u-state').textContent = m.note || 'The update failed'; }
 }
 $('upd').onclick = () => { if (!busy) send({ cmd: 'update' }); };
 
@@ -320,11 +323,12 @@ const LKEYS = ['Upscaler', 'FrameGen', 'Overlay', 'Reflex'];
 function paintLaunch() {
   document.querySelectorAll('.pick').forEach((p) => {
     const k = p.dataset.key;
-    p.querySelectorAll('button').forEach((b) => { b.classList.toggle('on', settings[k] === b.dataset.v); });
+    p.querySelectorAll('button').forEach((b) => { b.disabled = false; b.classList.toggle('on', settings[k] === b.dataset.v); });
   });
   const up = settings.Upscaler;
   document.querySelectorAll('.pick[data-key="FrameGen"] button').forEach((b) => { b.disabled = up === 'off' ? b.dataset.v !== 'off' : up === 'fsr' && (b.dataset.v === '3x' || b.dataset.v === '4x'); });
-  const fgText = up === 'off' ? 'Needs DLSS or FSR' : up === 'fsr' ? 'FSR makes up to 2x' : settings.FrameGen === '3x' || settings.FrameGen === '4x' ? 'Smoother picture, slower controls. 2x is safer' : 'Extra frames between the game\u2019s own. 2x is recommended';
+  if (busy) document.querySelectorAll('.pick button').forEach((b) => { b.disabled = true; });
+  const fgText = up === 'off' ? 'Needs DLSS or FSR' : up === 'fsr' ? 'FSR makes up to 2x' : settings.FrameGen === '3x' || settings.FrameGen === '4x' ? 'Smoother picture, slower controls. 2x is safer' : 'Adds extra frames. 2x is recommended';
   $('fg-note').textContent = fgText; document.querySelectorAll('.fgn').forEach((e) => { e.textContent = fgText; });
   $('l-ask').checked = settings.AskBefore !== false;
 }

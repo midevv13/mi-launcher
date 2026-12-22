@@ -27,26 +27,42 @@ using Microsoft.Web.WebView2.Wpf;
 [assembly: AssemblyDescription("Mi Launcher")]
 [assembly: AssemblyCompany("Mi Launcher")]
 [assembly: AssemblyCopyright("Mi Launcher")]
-[assembly: AssemblyFileVersion("1.4.1.0")]
-[assembly: AssemblyVersion("1.4.1.0")]
+[assembly: AssemblyFileVersion("1.4.2.0")]
+[assembly: AssemblyVersion("1.4.2.0")]
 
 static class Program {
     public static readonly string Base = AppDomain.CurrentDomain.BaseDirectory;
 
     [STAThread]
-    static void Main() {
+    static void Main(string[] args) {
+        // dates and numbers are written and read the same way whatever region Windows is set to
+        CultureInfo.DefaultThreadCurrentCulture = CultureInfo.InvariantCulture;
+        System.Threading.Thread.CurrentThread.CurrentCulture = CultureInfo.InvariantCulture;
+        if (args.Length > 0 && args[0].Equals("/uninstall", StringComparison.OrdinalIgnoreCase)) { Uninstall.Run(); return; }
         // the WebView2 libraries live in webview2\ beside the program
         AppDomain.CurrentDomain.AssemblyResolve += (s, e) => {
             string p = Path.Combine(Base, "webview2", new AssemblyName(e.Name).Name + ".dll");
             return File.Exists(p) ? Assembly.LoadFrom(p) : null;
         };
         Updater.CleanUp();
+        Task.Run(() => Uninstall.ReplaceOld(Base));
         Run();
+    }
+
+    // problems that do not stop the launcher are kept in launcher-errors.log beside its settings
+    public static string ErrorLog;
+    public static void Note(Exception e) {
+        try {
+            if (ErrorLog == null) return;
+            if (File.Exists(ErrorLog) && new FileInfo(ErrorLog).Length > 200000) File.Delete(ErrorLog);
+            File.AppendAllText(ErrorLog, DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + "  " + e + "\r\n");
+        } catch { }
     }
 
     static void Run() {
         var app = new Application { ShutdownMode = ShutdownMode.OnMainWindowClose };
         app.DispatcherUnhandledException += (s, e) => {
+            Note(e.Exception);
             MessageBox.Show(e.Exception.Message, Launcher.AppName, MessageBoxButton.OK, MessageBoxImage.Error);
             e.Handled = true;
         };
@@ -76,8 +92,6 @@ sealed class Launcher : Window {
     readonly DispatcherTimer timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
     string gameDir = "";
     Process proc;
-    StreamWriter procLog;
-    readonly object logLock = new object();
     DateTime started;
     const string BuiltInDiscordAppId = "1583891357586559170";   // the Discord application named "Mi Launcher" (Developer Portal → Application ID)
     string DiscordAppId;
@@ -92,7 +106,7 @@ sealed class Launcher : Window {
         // Older installs wrote launcher-config.ps1 with the same names; it is only read as text, never run.
         var cfg = ReadConfig(Path.Combine(b, "launcher-config.ini"));
         if (cfg.Count == 0) cfg = ReadConfig(Path.Combine(b, "launcher-config.ps1"));
-        vodkaDir = Get(cfg, "VodkaDir") ?? Path.Combine(Program.Base, "vodka");
+        vodkaDir = Get(cfg, "VodkaDir") ?? Path.Combine(b, "vodka");
         vodkaData = Get(cfg, "VodkaData") ?? Path.Combine(vodkaDir, "data");
         vodkaCache = Get(cfg, "VodkaCache") ?? Path.Combine(vodkaDir, "cache");
         vodkaExe = Path.Combine(vodkaDir, "vodka.exe");
@@ -104,6 +118,7 @@ sealed class Launcher : Window {
         setDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Launcher");
         string testDir = Environment.GetEnvironmentVariable("MIL_SETTINGS_DIR");   // used only to check builds
         if (!string.IsNullOrEmpty(testDir)) setDir = testDir;
+        Program.ErrorLog = Path.Combine(setDir, "launcher-errors.log");
         setFile = Path.Combine(setDir, "launcher-settings.json");
         titleDir = Path.Combine(vodkaData, "7952987A");
         savesDir = Path.Combine(titleDir, "saves");
@@ -131,7 +146,7 @@ sealed class Launcher : Window {
         wv.DefaultBackgroundColor = System.Drawing.ColorTranslator.FromHtml("#121621");
         Content = wv;
         wv.CoreWebView2InitializationCompleted += OnWebReady;
-        wv.WebMessageReceived += (s, e) => { try { OnMessage(json.Deserialize<Dictionary<string, object>>(e.WebMessageAsJson)); } catch { } };
+        wv.WebMessageReceived += (s, e) => { try { OnMessage(json.Deserialize<Dictionary<string, object>>(e.WebMessageAsJson)); } catch (Exception ex) { Program.Note(ex); } };
         Loaded += async (s, e) => { try { await wv.EnsureCoreWebView2Async(); } catch { } };
         Closing += OnClosing;
         timer.Tick += OnTick;
@@ -219,16 +234,17 @@ sealed class Launcher : Window {
                     { "settings", new Dictionary<string, object> { { "Res", choice["Res"] }, { "Fps", choice["Fps"] }, { "Console", choice["Console"] },
                         { "Upscaler", choice["Upscaler"] }, { "FrameGen", choice["FrameGen"] }, { "Overlay", choice["Overlay"] }, { "Reflex", choice["Reflex"] }, { "AskBefore", Flag(choice["AskBefore"]) }, { "Discord", Flag(choice["Discord"]) } } },
                     { "game", IsGameDir(gameDir) }, { "gameDir", gameDir }, { "engine", File.Exists(vodkaExe) },
-                    { "version", Assembly.GetExecutingAssembly().GetName().Version.ToString(2) },
+                    { "version", Assembly.GetExecutingAssembly().GetName().Version.ToString(3) },
                 });
+                Task.Run(() => Updater.Check()).ContinueWith(t => { if (t.Status == TaskStatus.RanToCompletion && t.Result != null) Dispatcher.Invoke(() => Send(t.Result)); });
+                if (proc == null) FollowRunningGame();
                 UpdateLastGame();
                 SendPlaytime(null, null);
                 UpdateDiscord();
                 // warm up once in the background (disk, log parser) so the first Session or Data opens at once
                 { string log = vodkaLog, saves = savesDir, cache = vodkaCache;
                   Task.Run(() => { try { Summary.Data(log); Summary.Text(log); int n; long bytes; DirInfo(saves, out n, out bytes); DirInfo(cache, out n, out bytes); } catch { } }); }
-                Task.Run(() => Updater.Check()).ContinueWith(t => { if (t.Result != null) Dispatcher.Invoke(() => Send(t.Result)); });
-                if (Process.GetProcessesByName("vodka").Length > 0) SetState("Already running", "The game is already open.", "Close it before starting a new session from here.", "warn");
+                if (proc == null && Process.GetProcessesByName("vodka").Length > 0) SetState("Already running", "The game is already open.", "Close it before starting a new session from here.", "warn");
                 break;
             case "set": {
                 string k = m.ContainsKey("key") ? Convert.ToString(m["key"]) : "";
@@ -248,12 +264,12 @@ sealed class Launcher : Window {
                 break;
             case "checkupdate":
                 Task.Run(() => Updater.Check()).ContinueWith(t => Dispatcher.Invoke(() =>
-                    Send(t.Result ?? new Dictionary<string, object> { { "type", "update" }, { "state", "none" } })));
+                    Send(t.Result ?? new Dictionary<string, object> { { "type", "update" }, { "state", Updater.Reached ? "none" : "offline" } })));
                 break;
             case "update":
                 if (proc != null) { Send(new Dictionary<string, object> { { "type", "update" }, { "state", "error" }, { "note", "Close the game first." } }); break; }
                 Send(new Dictionary<string, object> { { "type", "update" }, { "state", "working" } });
-                Task.Run(() => Updater.Install()).ContinueWith(t => Dispatcher.Invoke(() => {
+                Task.Run(() => { Updater.Check(); return Updater.Install(); }).ContinueWith(t => Dispatcher.Invoke(() => {
                     if (t.Result == null) { Process.Start(new ProcessStartInfo { FileName = Path.Combine(Program.Base, "Mi Launcher.exe"), UseShellExecute = false, WorkingDirectory = Program.Base }); Close(); }
                     else Send(new Dictionary<string, object> { { "type", "update" }, { "state", "error" }, { "note", t.Result } });
                 }));
@@ -348,19 +364,14 @@ sealed class Launcher : Window {
         if (!File.Exists(vodkaExe)) { SetState("Engine missing", "Something is missing.", "The engine is not in " + vodkaDir + ". Reinstall Mi Launcher.", "err"); return; }
         if (!IsGameDir(gameDir)) { SelectGameDir(); if (!IsGameDir(gameDir)) return; }
         if (Process.GetProcessesByName("vodka").Length > 0) { SetState("Already running", "The game is already open.", "Close it before starting a new session.", "warn"); return; }
+        if (dataBusy) { SetState("One moment", "Data is being changed.", "Wait for the operation in Data to finish, then press Play.", "warn"); return; }
         SaveSettings();
-        lowered = Flag(choice["LowBg"]);
-        if (lowered) SetBgPriority(ProcessPriorityClass.Idle);
-        Directory.CreateDirectory(Path.GetDirectoryName(vodkaLog));
-        Directory.CreateDirectory(vodkaData); Directory.CreateDirectory(vodkaCache);
 
         var psi = new ProcessStartInfo {
             FileName = vodkaExe,
             Arguments = "run \"" + Path.Combine(gameDir, GameExeName) + "\" --execute --console " + choice["Console"] + (Flag(choice["SkipIntro"]) ? " -- -skipToIIS" : ""),
             WorkingDirectory = vodkaDir,
-            UseShellExecute = false, CreateNoWindow = true,
-            RedirectStandardOutput = true, RedirectStandardError = true,
-            StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8,
+            UseShellExecute = false,
         };
         // only these LARP_ switches reach the game: cache and saves in their own folders
         foreach (var k in psi.EnvironmentVariables.Keys.Cast<string>().Where(k => k.StartsWith("LARP_", StringComparison.OrdinalIgnoreCase)).ToList())
@@ -382,16 +393,14 @@ sealed class Launcher : Window {
         psi.EnvironmentVariables["LARP_PERF_OVERLAY"] = Convert.ToString(choice["Overlay"]);
         psi.EnvironmentVariables["LARP_REFLEX"] = Convert.ToString(choice["Reflex"]);
 
-        // the engine's output goes to logs\play.log, as before
-        procLog = new StreamWriter(new FileStream(vodkaLog, FileMode.Create, FileAccess.Write, FileShare.ReadWrite), new UTF8Encoding(false)) { AutoFlush = true };
-        DataReceivedEventHandler write = (s, a) => { if (a.Data != null) lock (logLock) { if (procLog != null) procLog.WriteLine(a.Data); } };
         try {
-            proc = new Process { StartInfo = psi };
-            proc.OutputDataReceived += write; proc.ErrorDataReceived += write;
-            proc.Start();
-            proc.BeginOutputReadLine(); proc.BeginErrorReadLine();
+            Directory.CreateDirectory(Path.GetDirectoryName(vodkaLog));
+            Directory.CreateDirectory(vodkaData); Directory.CreateDirectory(vodkaCache);
+            lowered = Flag(choice["LowBg"]);
+            if (lowered) SetBgPriority(ProcessPriorityClass.Idle);
+            proc = Engine.Start(psi, vodkaLog);
         } catch (Exception ex) {
-            proc = null; CloseLog();
+            proc = null; Program.Note(ex);
             if (lowered) SetBgPriority(ProcessPriorityClass.Normal);
             SetState("Could not start", "The game did not start.", ex.Message, "err");
             return;
@@ -402,19 +411,33 @@ sealed class Launcher : Window {
         timer.Start();
     }
 
-    void CloseLog() { lock (logLock) { if (procLog != null) { procLog.Dispose(); procLog = null; } } }
+    // The game can outlive this window, and the engine can start itself again: pick up the one that runs.
+    bool FollowRunningGame() {
+        var p = Engine.Running(vodkaExe);
+        if (p == null) return false;
+        proc = p;
+        try { started = p.StartTime; } catch { started = DateTime.Now; }
+        SendBusy(true);
+        SetState("Playing", "Have fun.", "The game is running.", "live");
+        timer.Start();
+        return true;
+    }
 
     void OnTick(object sender, EventArgs e) {
         if (proc == null) return;
         if (proc.HasExited) {
+            int code = 0; try { code = proc.ExitCode; } catch { }
+            proc.Dispose(); proc = null;
+            var again = Engine.Running(vodkaExe);     // the engine started itself again: same session
+            if (again != null) { proc = again; return; }
             timer.Stop();
-            proc.WaitForExit();          // lets the last log lines arrive
-            proc.Dispose(); proc = null; CloseLog();
             if (lowered) SetBgPriority(ProcessPriorityClass.Normal);
             play.Record(started, DateTime.Now, savesDir);
             SendBusy(false);
             SendPlaytime(null, null);
-            SetState("Session ended", "Welcome back.", "Background apps are back to normal priority. Your summary is below.", "ok");
+            // the engine ends with 0 after a normal exit, with anything else after a crash
+            if (code == 0) SetState("Session ended", "Welcome back.", "Your summary is below.", "ok");
+            else SetState("The game crashed", "The game closed by itself.", "Code 0x" + code.ToString("X8") + ". The log is kept until the next Play: open it with Logs.", "err");
             UpdateLastGame();
             return;
         }
@@ -474,11 +497,12 @@ sealed class Launcher : Window {
             };
         }).ContinueWith(t => { if (t.Status == TaskStatus.RanToCompletion) Send(t.Result); }, TaskScheduler.FromCurrentSynchronizationContext());
     }
-    string Stamp() { return DateTime.Now.ToString("yyyy-MM-dd_HH-mm-ss"); }
+    static string Stamp() { return DateTime.Now.ToString("yyyy-MM-dd_HH-mm-ss", CultureInfo.InvariantCulture); }
     // Backups hold 7952987A/saves/..., the layout VODKA's own launcher looks for:
     // once extracted, the folder can be picked there under Saves. Backups made
     // before 1.4.1 hold only what is inside saves; UnpackSaves reads both.
     const string BackupRoot = "7952987A/saves/";
+    static readonly Regex SaveEntry = new Regex(@"^(7952987A/saves/)?[0-9A-Fa-f]{16}/[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}/[^/]+/", RegexOptions.IgnoreCase);
     static void PackSaves(string saves, string zip) {
         string root = Path.GetFullPath(saves).TrimEnd('\\') + "\\";
         using (var z = ZipFile.Open(zip, ZipArchiveMode.Create)) {
@@ -533,7 +557,9 @@ sealed class Launcher : Window {
                     using (var z = ZipFile.OpenRead(d.FileName)) {
                         bool any = z.Entries.Any(x => x.Name.Length > 0);
                         bool bad = z.Entries.Any(x => Regex.IsMatch(x.FullName, @"(^|[\\/])\.\.([\\/]|$)") || Regex.IsMatch(x.FullName, @"^[\\/]") || x.FullName.Contains(":"));
-                        if (!any || bad) { SendData("That file is not a save backup.", "err"); return; }
+                        // a backup holds <profile>/<title>/..., at the top or under 7952987A/saves
+                        any = any && z.Entries.Any(x => SaveEntry.IsMatch(x.FullName.Replace('\\', '/')));
+                        if (!any || bad) { SendData("That .zip holds no saves. Choose one made with Back up saves. Nothing was changed.", "err"); return; }
                     }
                     if (MessageBox.Show(this, "Load the saves from:\n" + Path.GetFileName(d.FileName) + "\n\nYour current saves are backed up first, then replaced.", AppName, MessageBoxButton.OKCancel, MessageBoxImage.Warning) != MessageBoxResult.OK) return;
                     string was = BackupSaves("before-load");
@@ -568,10 +594,17 @@ sealed class Launcher : Window {
                 case "clearcache": {
                     DirInfo(vodkaCache, out n, out b);
                     if (n == 0) { SendData("The shader cache is already empty.", "warn"); return; }
-                    var dir = new DirectoryInfo(vodkaCache);
-                    foreach (var f in dir.GetFiles()) { f.Attributes = FileAttributes.Normal; f.Delete(); }
-                    foreach (var sd in dir.GetDirectories()) sd.Delete(true);
-                    SendData("Shader cache cleared. The next start will take longer.", "ok");
+                    // several GB: off the window's thread
+                    dataBusy = true; string cache = vodkaCache;
+                    Task.Run(() => {
+                        var dir = new DirectoryInfo(cache);
+                        foreach (var f in dir.GetFiles()) { f.Attributes = FileAttributes.Normal; f.Delete(); }
+                        foreach (var sd in dir.GetDirectories()) sd.Delete(true);
+                    }).ContinueWith(t => {
+                        dataBusy = false;
+                        if (t.IsFaulted) SendData("The cache was not fully cleared: " + t.Exception.GetBaseException().Message, "err");
+                        else SendData("Shader cache cleared. The next start will take longer.", "ok");
+                    }, TaskScheduler.FromCurrentSynchronizationContext());
                     break;
                 }
             }
@@ -630,11 +663,48 @@ sealed class Launcher : Window {
 
     void OnClosing(object sender, System.ComponentModel.CancelEventArgs e) {
         if (proc != null && !proc.HasExited) {
-            if (MessageBox.Show(this, "The game is still running. Close Mi Launcher anyway? The game keeps running.", AppName, MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) { e.Cancel = true; return; }
+            if (MessageBox.Show(this, "The game is still running. Close Mi Launcher anyway? The game keeps running. To count this session in Playtime, open Mi Launcher again before you quit the game.", AppName, MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) { e.Cancel = true; return; }
         }
         timer.Stop();
         if (lowered) SetBgPriority(ProcessPriorityClass.Normal);
         wv.Dispose();
+    }
+}
+
+// Starts VODKA with its output going straight to the log file. The game never depends on this window: with a
+// pipe, closing the launcher would break the engine's output and could end the game.
+static class Engine {
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    struct StartupInfo { public int cb; public string res, desktop, title; public int x, y, w, h, cw, ch, fill, flags; public short show, cbRes2; public IntPtr res2, hIn, hOut, hErr; }
+    [StructLayout(LayoutKind.Sequential)] struct ProcInfo { public IntPtr hProcess, hThread; public int pid, tid; }
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    static extern bool CreateProcessW(string app, StringBuilder cmd, IntPtr pa, IntPtr ta, bool inherit, int flags, IntPtr env, string dir, ref StartupInfo si, out ProcInfo pi);
+    [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
+
+    public static Process Start(ProcessStartInfo psi, string log) {
+        var env = new StringBuilder();
+        foreach (var k in psi.EnvironmentVariables.Keys.Cast<string>().OrderBy(k => k, StringComparer.OrdinalIgnoreCase)) env.Append(k).Append('=').Append(psi.EnvironmentVariables[k]).Append('\0');
+        env.Append('\0');
+        IntPtr block = Marshal.StringToHGlobalUni(env.ToString());
+        try {
+            using (var f = new FileStream(log, FileMode.Create, FileAccess.Write, FileShare.ReadWrite | FileShare.Inheritable)) {
+                IntPtr h = f.SafeFileHandle.DangerousGetHandle();
+                var si = new StartupInfo { flags = 0x100, hOut = h, hErr = h };      // STARTF_USESTDHANDLES
+                si.cb = Marshal.SizeOf(typeof(StartupInfo));
+                ProcInfo pi;
+                if (!CreateProcessW(psi.FileName, new StringBuilder("\"" + psi.FileName + "\" " + psi.Arguments), IntPtr.Zero, IntPtr.Zero, true, 0x08000400, block, psi.WorkingDirectory, ref si, out pi))   // no window, Unicode environment
+                    throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
+                try { var p = Process.GetProcessById(pi.pid); var keep = p.Handle; return p; }      // the open handle keeps the exit code readable
+                finally { CloseHandle(pi.hThread); CloseHandle(pi.hProcess); }
+            }
+        } finally { Marshal.FreeHGlobal(block); }
+    }
+    public static Process Running(string exe) {
+        foreach (var p in Process.GetProcessesByName(Path.GetFileNameWithoutExtension(exe))) {
+            try { if (!p.HasExited && string.Equals(Path.GetFullPath(p.MainModule.FileName), Path.GetFullPath(exe), StringComparison.OrdinalIgnoreCase)) { var keep = p.Handle; return p; } } catch { }
+            p.Dispose();
+        }
+        return null;
     }
 }
 
@@ -665,7 +735,7 @@ static class Summary {
             var m = fpsRe.Match(l);
             // only frames of real play: the shader-compiling screen draws a handful of objects
             if (m.Success && int.Parse(m.Groups[2].Value) > 1000 && l.Length >= 16) {
-                string k = l.Substring(11, 5);
+                string k = l.Substring(0, 16);     // date and minute, so a session across midnight stays in order
                 List<double> list; if (!perMin.TryGetValue(k, out list)) perMin[k] = list = new List<double>();
                 list.Add(double.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture));
             }
@@ -700,7 +770,7 @@ static class Summary {
         sb.AppendLine("=============== MI LAUNCHER - LAST SESSION ===============");
         sb.AppendLine(string.Format(CultureInfo.InvariantCulture, "Length:             {0} minutes ({1} of them playing)", i.Minutes, i.Fps.Count));
         if (i.Fps.Count > 0) {
-            sb.AppendLine(string.Format("Real fps:           average {0}, lowest {1}, highest {2}  (about double on screen)", (int)Math.Round(i.Fps.Average()), i.Fps.Min(), i.Fps.Max()));
+            sb.AppendLine(string.Format("Real fps:           average {0}, lowest {1}, highest {2}  (without generated frames)", (int)Math.Round(i.Fps.Average()), i.Fps.Min(), i.Fps.Max()));
             sb.AppendLine("fps minute by minute: " + string.Join(" ", i.Fps));
         } else sb.AppendLine("No playing minutes yet (only the shader-compiling screen).");
         if (i.VramUsed.HasValue) sb.AppendLine(string.Format(CultureInfo.InvariantCulture, "Peak VRAM:          {0:N1} / {1:N1} GB", i.VramUsed.Value / 1024.0, i.VramBudget.Value / 1024.0));
@@ -723,28 +793,50 @@ sealed class Playtime {
     public List<Dictionary<string, object>> Trackers = new List<Dictionary<string, object>>();
     static readonly JavaScriptSerializer J = new JavaScriptSerializer();
 
-    public static Playtime Load(string path) {
-        var p = new Playtime { file = path };
-        try {
-            var d = J.Deserialize<Dictionary<string, object>>(File.ReadAllText(path));
-            p.Total = Convert.ToDouble(d["Total"], CultureInfo.InvariantCulture);
-            p.Sessions = Convert.ToInt32(d["Sessions"]);
-            p.Since = Convert.ToString(d["Since"]);
-            foreach (var kv in (Dictionary<string, object>)d["Saves"]) p.Saves[kv.Key] = Convert.ToDouble(kv.Value, CultureInfo.InvariantCulture);
-            if (d.ContainsKey("SaveSeen")) foreach (var kv in (Dictionary<string, object>)d["SaveSeen"]) p.SaveSeen[kv.Key] = Convert.ToString(kv.Value);
-            foreach (var t in (System.Collections.ArrayList)d["Trackers"]) p.Trackers.Add((Dictionary<string, object>)t);
-        } catch { }
-        if (p.Since == "") p.Since = DateTime.Now.ToString("dd/MM/yyyy");
+    static Playtime Read(string path) {
+        var p = new Playtime();
+        var d = J.Deserialize<Dictionary<string, object>>(File.ReadAllText(path));
+        p.Total = Convert.ToDouble(d["Total"], CultureInfo.InvariantCulture);
+        p.Sessions = Convert.ToInt32(d["Sessions"]);
+        p.Since = Convert.ToString(d["Since"]);
+        foreach (var kv in (Dictionary<string, object>)d["Saves"]) p.Saves[kv.Key] = Convert.ToDouble(kv.Value, CultureInfo.InvariantCulture);
+        if (d.ContainsKey("SaveSeen")) foreach (var kv in (Dictionary<string, object>)d["SaveSeen"]) p.SaveSeen[kv.Key] = Convert.ToString(kv.Value);
+        foreach (var t in (System.Collections.ArrayList)d["Trackers"]) p.Trackers.Add((Dictionary<string, object>)t);
         return p;
     }
+    // A file that cannot be read is set aside, never overwritten; the copy from the save before takes its place.
+    public static Playtime Load(string path) {
+        Playtime p = null;
+        if (File.Exists(path)) {
+            try { p = Read(path); }
+            catch (Exception e) { Program.Note(e); try { File.Copy(path, path + ".damaged-" + DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture)); } catch { } }
+        }
+        if (p == null && File.Exists(path + ".bak")) try { p = Read(path + ".bak"); } catch (Exception e) { Program.Note(e); }
+        if (p == null) p = new Playtime();
+        p.file = path;
+        if (p.Since == "") p.Since = DateTime.Now.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture);
+        return p;
+    }
+    // When a slot was last played. Kept with the year since 1.4.2; older entries are day and month in the
+    // format of the PC's region, and mean the last time that day came round.
+    public static DateTime Seen(string t) {
+        DateTime d;
+        if (DateTime.TryParseExact(t, "yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out d)) return d;
+        var m = Regex.Match(t ?? "", @"^(\d{1,2})\D+(\d{1,2})\D+(\d{1,2})\D+(\d{1,2})$");
+        if (m.Success) for (int y = DateTime.Now.Year; y > DateTime.Now.Year - 5; y--)
+            if (DateTime.TryParseExact(string.Format("{0:0000}-{1:00}-{2:00} {3:00}:{4:00}", y, int.Parse(m.Groups[2].Value), int.Parse(m.Groups[1].Value), int.Parse(m.Groups[3].Value), int.Parse(m.Groups[4].Value)),
+                "yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out d) && d <= DateTime.Now.AddDays(1)) return d;
+        return DateTime.MinValue;
+    }
+    DateTime SeenSlot(string slot) { string t; return SaveSeen.TryGetValue(slot, out t) ? Seen(t) : DateTime.MinValue; }
     public void Save() {
         try {
             Directory.CreateDirectory(Path.GetDirectoryName(file));
             string tmp = file + ".tmp";
             File.WriteAllText(tmp, J.Serialize(new Dictionary<string, object> {
                 { "Total", Total }, { "Sessions", Sessions }, { "Since", Since }, { "Saves", Saves }, { "SaveSeen", SaveSeen }, { "Trackers", Trackers } }), new UTF8Encoding(false));
-            if (File.Exists(file)) File.Replace(tmp, file, null); else File.Move(tmp, file);
-        } catch { }
+            if (File.Exists(file)) File.Replace(tmp, file, file + ".bak"); else File.Move(tmp, file);
+        } catch (Exception e) { Program.Note(e); }
     }
 
     // Story save slots are the SARCnnnn containers; the one written during the session gets the time.
@@ -766,7 +858,7 @@ sealed class Playtime {
         } catch { }
         if (slot != null) {
             double v; Saves.TryGetValue(slot, out v); Saves[slot] = v + sec;
-            SaveSeen[slot] = end.ToString("dd/MM HH:mm");
+            SaveSeen[slot] = end.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
         }
         foreach (var t in Trackers) if (t["Active"] is bool && (bool)t["Active"]) t["Sec"] = Convert.ToDouble(t["Sec"], CultureInfo.InvariantCulture) + sec;
         Save();
@@ -802,9 +894,9 @@ sealed class Playtime {
 
     public Dictionary<string, object> ToMessage(double? liveSec) {
         double live = liveSec ?? 0;
-        var saves = Saves.OrderByDescending(kv => SaveSeen.ContainsKey(kv.Key) ? DateTime.ParseExact(SaveSeen[kv.Key], "dd/MM HH:mm", CultureInfo.InvariantCulture) : DateTime.MinValue)
+        var saves = Saves.OrderByDescending(kv => SeenSlot(kv.Key))
             .Select(kv => (object)new Dictionary<string, object> {
-                { "Slot", kv.Key }, { "Sec", kv.Value }, { "Last", SaveSeen.ContainsKey(kv.Key) ? SaveSeen[kv.Key] : "" } }).ToList();
+                { "Slot", kv.Key }, { "Sec", kv.Value }, { "Last", SeenSlot(kv.Key) > DateTime.MinValue ? SeenSlot(kv.Key).ToString("dd/MM HH:mm", CultureInfo.InvariantCulture) : "" } }).ToList();
         var trackers = Trackers.Select(t => (object)new Dictionary<string, object> {
             { "Id", t["Id"] }, { "Name", t["Name"] }, { "Active", t["Active"] is bool && (bool)t["Active"] },
             { "Sec", Convert.ToDouble(t["Sec"], CultureInfo.InvariantCulture) + ((t["Active"] is bool && (bool)t["Active"]) ? live : 0) },
@@ -828,6 +920,7 @@ static class Updater {
     static readonly string[] Sites = { "https://www.milauncher.click/", "https://mi-launcher.vercel.app/" };
     static Dictionary<string, object> info, engine;
     public static string EngineDir;   // set by the launcher window
+    public static bool Reached;       // the last check got an answer from the site
 
     static System.Net.WebClient Client() {
         System.Net.ServicePointManager.SecurityProtocol = System.Net.SecurityProtocolType.Tls12;
@@ -848,6 +941,7 @@ static class Updater {
 
     public static Dictionary<string, object> Check() {
         try {
+            Reached = false;
             if (Environment.GetEnvironmentVariable("MIL_NO_UPDATE") == "1") return null;
             string test = Environment.GetEnvironmentVariable("MIL_UPDATE_URL"), text = null;
             foreach (var url in test != null ? new[] { test } : Sites.Select(x => x + "update.json").ToArray()) {
@@ -855,8 +949,8 @@ static class Updater {
             }
             if (text == null) return null;
             var d = new JavaScriptSerializer().Deserialize<Dictionary<string, object>>(text);
-            info = null; engine = null;
             var latest = new Version(Convert.ToString(d["version"]));
+            info = null; engine = null; Reached = true;
             string zip = Convert.ToString(d["url"]);
             if (latest > Assembly.GetExecutingAssembly().GetName().Version && (OurSite(zip) || test != null)) info = d;
             var e = d.ContainsKey("engine") ? d["engine"] as Dictionary<string, object> : null;
@@ -948,18 +1042,23 @@ static class Updater {
         string err = Fetch(info, tmp, n => n == "Mi Launcher.exe" || n.StartsWith("web/"), new[] { "Mi Launcher.exe", "web" });
         if (err != null) return err;
 
-        string b = Program.Base, exe = Path.Combine(b, "Mi Launcher.exe"), web = Path.Combine(b, "web");
+        string b = Program.Base, exe = Path.Combine(b, "Mi Launcher.exe"), web = Path.Combine(b, "web"), fresh = web + ".new";
         try {
+            // the download can be on another drive, where a folder cannot be moved from: copy it beside the old one first
+            if (Directory.Exists(fresh)) Directory.Delete(fresh, true);
+            CopyDir(Path.Combine(tmp, "web"), fresh);
             TryClean();
             File.Move(exe, exe + ".old");
             if (Directory.Exists(web)) Directory.Move(web, web + ".old");
         } catch (Exception ex) {
             try { if (!File.Exists(exe) && File.Exists(exe + ".old")) File.Move(exe + ".old", exe); } catch { }
+            try { Directory.Delete(fresh, true); } catch { }
             return "Could not replace the files: " + ex.Message;
         }
         try {
             File.Copy(Path.Combine(tmp, "Mi Launcher.exe"), exe);
-            Directory.Move(Path.Combine(tmp, "web"), web);
+            Directory.Move(fresh, web);
+            try { Directory.Delete(tmp, true); } catch { }
             try {   // keep the version in Windows' Installed apps list current
                 using (var k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Uninstall\MiLauncher", true))
                     if (k != null && string.Equals(Convert.ToString(k.GetValue("InstallLocation")).TrimEnd('\\'), b.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase))
@@ -971,6 +1070,11 @@ static class Updater {
             try { if (Directory.Exists(web)) Directory.Delete(web, true); Directory.Move(web + ".old", web); } catch { }
             return "Could not install the update: " + ex.Message;
         }
+    }
+    static void CopyDir(string from, string to) {
+        Directory.CreateDirectory(to);
+        foreach (var f in Directory.GetFiles(from)) File.Copy(f, Path.Combine(to, Path.GetFileName(f)), true);
+        foreach (var d in Directory.GetDirectories(from)) CopyDir(d, Path.Combine(to, Path.GetFileName(d)));
     }
     // the old program may still be closing: try for a few seconds in the background
     public static void CleanUp() {

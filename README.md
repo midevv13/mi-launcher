@@ -102,7 +102,7 @@ $wpf = "$fw\WPF"
   -r:webview2\Microsoft.Web.WebView2.Core.dll -r:webview2\Microsoft.Web.WebView2.Wpf.dll `
   -r:$wpf\PresentationFramework.dll -r:$wpf\PresentationCore.dll -r:$wpf\WindowsBase.dll -r:System.Xaml.dll `
   -r:System.Windows.Forms.dll -r:System.Drawing.dll -r:System.Web.Extensions.dll -r:System.IO.Compression.dll `
-  -r:System.IO.Compression.FileSystem.dll -r:System.Core.dll -r:System.dll -out:"Mi Launcher.exe" src\Launcher.cs
+  -r:System.IO.Compression.FileSystem.dll -r:System.Core.dll -r:System.dll -out:"Mi Launcher.exe" src\Launcher.cs src\Uninstall.cs
 ```
 
 Put `Mi Launcher.exe`, `web\` and `webview2\` in one folder, with a `launcher-config.ini` containing `VodkaDir=<path to vodka>`

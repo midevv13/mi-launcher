@@ -1,6 +1,6 @@
 // Mi Launcher Setup.exe: installs Mi Launcher and its VODKA engine for the current user (no administrator rights).
 // The game is never part of it: the user picks the folder of their own copy in Mi Launcher.
-// The same exe, copied as Uninstall.exe in the install folder, removes it again (/uninstall).
+// "Mi Launcher.exe" /uninstall removes it again (src\Uninstall.cs).
 using System;
 using System.Diagnostics;
 using System.Drawing;
@@ -13,9 +13,9 @@ using Microsoft.Win32;
 
 [assembly: AssemblyTitle("Mi Launcher Setup")]
 [assembly: AssemblyDescription("Installs Mi Launcher")]
-[assembly: AssemblyFileVersion("1.0.0.0")]
+[assembly: AssemblyFileVersion("1.4.2.0")]
 [assembly: AssemblyProduct("Mi Launcher")]
-[assembly: AssemblyVersion("1.0.0.0")]
+[assembly: AssemblyVersion("1.4.2.0")]
 
 static class Program {
     public const string AppName = "Mi Launcher";
@@ -28,10 +28,6 @@ static class Program {
     static void Main(string[] args) {
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
-        if (args.Length > 0 && args[0].Equals("/uninstall", StringComparison.OrdinalIgnoreCase)) {
-            Uninstall.Run();
-            return;
-        }
         if (args.Length >= 2 && args[0].Equals("/silent", StringComparison.OrdinalIgnoreCase)) {
             // Setup.exe /silent <install folder>: installs with no window (no desktop shortcut, no saves copied).
             var f = new SetupForm();
@@ -39,6 +35,15 @@ static class Program {
             return;
         }
         Application.Run(new SetupForm());
+    }
+
+    public static string Version { get { return Assembly.GetExecutingAssembly().GetName().Version.ToString(3); } }
+
+    // Mi Launcher gets a folder of its own: in a folder that already holds other things, it goes in a subfolder
+    public static string OwnFolder(string dir) {
+        dir = Path.GetFullPath(dir.Trim().Trim('"'));
+        bool taken = Directory.Exists(dir) && Directory.GetFileSystemEntries(dir).Length > 0 && !File.Exists(Path.Combine(dir, ExeName));
+        return taken || Path.GetPathRoot(dir) == dir ? Path.Combine(dir, AppName) : dir;
     }
 
     public static Icon AppIcon() {
@@ -77,7 +82,7 @@ class SetupForm : Form {
         // ---- footer: etched line + Back / Next / Cancel
         footer = new Panel { Dock = DockStyle.Bottom, Height = 48 };
         footer.Controls.Add(new Label { BorderStyle = BorderStyle.Fixed3D, Height = 2, Dock = DockStyle.Top });
-        footer.Controls.Add(new Label { Text = "Mi Launcher 1.0", ForeColor = SystemColors.GrayText, AutoSize = true, Location = new Point(12, 18) });
+        footer.Controls.Add(new Label { Text = "Mi Launcher " + Program.Version, ForeColor = SystemColors.GrayText, AutoSize = true, Location = new Point(12, 18) });
         backBtn = new Button { Text = "< &Back", Size = new Size(80, 26), Location = new Point(325, 12), UseVisualStyleBackColor = true };
         nextBtn = new Button { Text = "&Next >", Size = new Size(80, 26), Location = new Point(405, 12), UseVisualStyleBackColor = true };
         cancelBtn = new Button { Text = "Cancel", Size = new Size(80, 26), Location = new Point(505, 12), UseVisualStyleBackColor = true };
@@ -161,7 +166,7 @@ class SetupForm : Form {
         switch (to) {
             case Pg.Welcome:
                 wTitle.Text = "Welcome to the Mi Launcher Setup Wizard";
-                wText.Text = "This will install Mi Launcher 1.0 on your computer.\n\nMi Launcher starts your own copy of the game with the VODKA engine, lets you choose resolution, frame rate and console profile, and shows a summary of each session. You choose the folder of your copy of the game in Mi Launcher itself.\n\nIt is recommended that you close all other applications before continuing.\n\nClick Next to continue, or Cancel to exit Setup.";
+                wText.Text = "This will install Mi Launcher " + Program.Version + " on your computer.\n\nMi Launcher starts your own copy of the game with the VODKA engine, lets you choose resolution, frame rate and console profile, and shows a summary of each session. You choose the folder of your copy of the game in Mi Launcher itself.\n\nIt is recommended that you close all other applications before continuing.\n\nClick Next to continue, or Cancel to exit Setup.";
                 break;
             case Pg.Dest: Header("Select Destination Location", "Where should Mi Launcher be installed?"); pDest.Visible = true; break;
             case Pg.Tasks: Header("Select Additional Tasks", "Which additional tasks should be performed?"); pTasks.Visible = true; break;
@@ -179,7 +184,7 @@ class SetupForm : Form {
                 backBtn.Visible = false; cancelBtn.Enabled = false; nextBtn.Text = "&Finish";
                 if (failed) {
                     wTitle.Text = "Setup was not completed";
-                    wText.Text = "Mi Launcher could not be installed:\n\n" + status.Text + "\n\nCheck the internet connection and run Setup again. Click Finish to exit Setup.";
+                    wText.Text = "Mi Launcher could not be installed:\n\n" + status.Text + "\n\nRun Setup again when this is solved. Click Finish to exit Setup.";
                 } else {
                     wTitle.Text = "Completing the Mi Launcher Setup Wizard";
                     wText.Text = "Setup has finished installing Mi Launcher on your computer. The application may be launched by selecting the installed shortcut in the Start menu" + (desktopBox.Checked ? " or on the desktop." : ".") + "\n\nClick Finish to exit Setup.";
@@ -197,8 +202,8 @@ class SetupForm : Form {
             case Pg.Welcome: Go(Pg.Dest); break;
             case Pg.Dest:
                 if (installBox.Text.Trim().Trim('"').Length < 4) { MessageBox.Show(this, "You must enter a full path with drive letter.", Text, MessageBoxButtons.OK, MessageBoxIcon.Error); return; }
-                if (Directory.Exists(installBox.Text.Trim()) && Directory.GetFileSystemEntries(installBox.Text.Trim()).Length > 0 && !File.Exists(Path.Combine(installBox.Text.Trim(), Program.ExeName)) &&
-                    MessageBox.Show(this, "The folder:\n\n" + installBox.Text.Trim() + "\n\nalready exists and is not empty. Would you like to install to that folder anyway?", Text, MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
+                try { installBox.Text = Program.OwnFolder(installBox.Text); }
+                catch (Exception ex) { MessageBox.Show(this, "That folder cannot be used:\n\n" + ex.Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Error); return; }
                 Go(Pg.Tasks); break;
             case Pg.Tasks: Go(Pg.Ready); break;
             case Pg.Ready: Go(Pg.Installing); StartInstall(); break;
@@ -241,8 +246,8 @@ class SetupForm : Form {
                 g.DrawString("Mi Launcher", f, new SolidBrush(Color.FromArgb(236, 239, 244)), (w - sz.Width) / 2, h / 2 + 28);
             }
             using (var f = new Font("Segoe UI", 8.5f)) {
-                var sz = g.MeasureString("Version 1.0", f);
-                g.DrawString("Version 1.0", f, new SolidBrush(Color.FromArgb(124, 183, 255)), (w - sz.Width) / 2, h / 2 + 56);
+                var sz = g.MeasureString("Version " + Program.Version, f);
+                g.DrawString("Version " + Program.Version, f, new SolidBrush(Color.FromArgb(124, 183, 255)), (w - sz.Width) / 2, h / 2 + 56);
             }
         }
         return b;
@@ -286,21 +291,40 @@ class SetupForm : Form {
     void Install(string dir, bool desktop, bool copySaves) {
         Step("Extracting files...", 5);
         Directory.CreateDirectory(dir);
-        // replacement shaders of an older engine must not stay beside the new ones
-        try { string old = Path.Combine(dir, "vodka", "shader-replace"); if (Directory.Exists(old)) Directory.Delete(old, true); } catch { }
-        using (var res = Assembly.GetExecutingAssembly().GetManifestResourceStream("payload.zip"))
-        using (var zip = new ZipArchive(res, ZipArchiveMode.Read)) {
-            int n = 0;
-            foreach (var e in zip.Entries) {
-                string to = Path.GetFullPath(Path.Combine(dir, e.FullName));
-                if (!to.StartsWith(Path.GetFullPath(dir), StringComparison.OrdinalIgnoreCase)) continue;
-                if (e.Name == "") { Directory.CreateDirectory(to); continue; }
-                Directory.CreateDirectory(Path.GetDirectoryName(to));
-                e.ExtractToFile(to, true);
-                if (++n % 1 == 0) Step("Extracting files: " + e.FullName, 5 + 20 * n / zip.Entries.Count);
-            }
+        // a program that is open cannot be replaced: find out before anything changes
+        foreach (var f in new[] { Program.ExeName, @"vodka\vodka.exe" }) {
+            string p = Path.Combine(dir, f);
+            if (!File.Exists(p)) continue;
+            try { using (File.Open(p, FileMode.Open, FileAccess.ReadWrite, FileShare.None)) { } }
+            catch (Exception) { throw new Exception("Mi Launcher or the game is open. Close both. Nothing was changed."); }
         }
-        File.Copy(Assembly.GetExecutingAssembly().Location, Path.Combine(dir, "Uninstall.exe"), true);
+        // replacement shaders of an older engine must not stay beside the new ones. Engine and shaders are set
+        // aside together, and come back together if the copy fails.
+        string engine = Path.Combine(dir, "vodka", "vodka.exe"), engineAside = engine + ".old";
+        if (File.Exists(engine)) { File.Delete(engineAside); File.Move(engine, engineAside); }
+        string shaders = Path.Combine(dir, "vodka", "shader-replace"), aside = shaders + ".old";
+        if (Directory.Exists(shaders)) { if (Directory.Exists(aside)) Directory.Delete(aside, true); Directory.Move(shaders, aside); }
+        try {
+            string root = Path.GetFullPath(dir).TrimEnd('\\') + "\\";
+            using (var res = Assembly.GetExecutingAssembly().GetManifestResourceStream("payload.zip"))
+            using (var zip = new ZipArchive(res, ZipArchiveMode.Read)) {
+                int n = 0;
+                foreach (var e in zip.Entries) {
+                    string to = Path.GetFullPath(Path.Combine(dir, e.FullName));
+                    if (!to.StartsWith(root, StringComparison.OrdinalIgnoreCase)) continue;
+                    if (e.Name == "") { Directory.CreateDirectory(to); continue; }
+                    Directory.CreateDirectory(Path.GetDirectoryName(to));
+                    e.ExtractToFile(to, true);
+                    Step("Extracting files: " + e.FullName, 5 + 20 * ++n / zip.Entries.Count);
+                }
+            }
+        } catch {
+            try { if (File.Exists(engineAside)) { File.Delete(engine); File.Move(engineAside, engine); } } catch { }
+            try { if (Directory.Exists(aside)) { if (Directory.Exists(shaders)) Directory.Delete(shaders, true); Directory.Move(aside, shaders); } } catch { }
+            throw;
+        }
+        try { if (Directory.Exists(aside)) Directory.Delete(aside, true); File.Delete(engineAside); } catch { }
+        try { File.Delete(Path.Combine(dir, "Uninstall.exe")); } catch { }      // 1.4.1 and older: it removed the whole folder
 
         string vodka = Path.Combine(dir, "vodka"), data = Path.Combine(Program.DataRoot, "data"), cache = Path.Combine(Program.DataRoot, "cache");
         Directory.CreateDirectory(data); Directory.CreateDirectory(cache); Directory.CreateDirectory(Path.Combine(vodka, "logs"));
@@ -337,7 +361,7 @@ class SetupForm : Form {
             k.SetValue("DisplayVersion", System.Reflection.AssemblyName.GetAssemblyName(exe).Version.ToString(3));
             k.SetValue("Publisher", "Mi Launcher");
             k.SetValue("InstallLocation", dir);
-            k.SetValue("UninstallString", "\"" + Path.Combine(dir, "Uninstall.exe") + "\" /uninstall");
+            k.SetValue("UninstallString", "\"" + exe + "\" /uninstall");
             k.SetValue("NoModify", 1, RegistryValueKind.DWord);
             k.SetValue("NoRepair", 1, RegistryValueKind.DWord);
             k.SetValue("EstimatedSize", (int)(DirSize(dir) / 1024), RegistryValueKind.DWord);
@@ -363,38 +387,6 @@ class SetupForm : Form {
         long n = 0;
         try { foreach (var f in Directory.GetFiles(d, "*", SearchOption.AllDirectories)) n += new FileInfo(f).Length; } catch { }
         return n;
-    }
-}
-
-static class Uninstall {
-    public static void Run() {
-        string dir = Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location);
-        if (!File.Exists(Path.Combine(dir, Program.ExeName))) {
-            MessageBox.Show("This is not an installed Mi Launcher folder.", "Uninstall Mi Launcher"); return;
-        }
-        if (Process.GetProcessesByName("vodka").Length > 0) {
-            MessageBox.Show("The game is running: close it first.", "Uninstall Mi Launcher", MessageBoxButtons.OK, MessageBoxIcon.Warning); return;
-        }
-        if (MessageBox.Show("Remove Mi Launcher from this PC?\n\nThe game folder is not touched.", "Uninstall Mi Launcher",
-                MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
-        bool wipe = Directory.Exists(Program.DataRoot) && MessageBox.Show(
-            "Also delete your saves and shader cache?\n\n" + Program.DataRoot + "\n\nNo = keep them (a later install finds them again).",
-            "Uninstall Mi Launcher", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) == DialogResult.Yes;
-
-        foreach (var lnk in new[] {
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "Mi Launcher.lnk"),
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "Mi Launcher.lnk") }) {
-            try { if (File.Exists(lnk)) File.Delete(lnk); } catch { }
-        }
-        try { Registry.CurrentUser.DeleteSubKeyTree(Program.UninstallKey, false); } catch { }
-        if (wipe) { try { Directory.Delete(Program.DataRoot, true); } catch { } }
-        // This exe is inside the folder: a short cmd removes the folder once it has exited.
-        Process.Start(new ProcessStartInfo {
-            FileName = Path.Combine(Environment.SystemDirectory, "cmd.exe"),
-            Arguments = "/d /c timeout /t 2 /nobreak >nul & rmdir /s /q \"" + dir + "\"",
-            CreateNoWindow = true, UseShellExecute = false
-        });
-        MessageBox.Show("Mi Launcher removed." + (wipe ? "" : "\nSaves and cache kept in " + Program.DataRoot + "."), "Uninstall Mi Launcher");
     }
 }
 
